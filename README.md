@@ -2,6 +2,8 @@
 
 Ứng dụng tĩnh theo dõi tài chính gia đình. Dữ liệu được lưu trong trình duyệt; dùng chức năng nhập/xuất trên trang để sao lưu hoặc chuyển dữ liệu.
 
+Mã nguồn được tách thành `index.html` (cấu trúc), `styles.css` (giao diện) và `app.js` (logic). Giữ ba file ở cùng thư mục; không cần bước build.
+
 ## Chạy trên máy
 
 ```bash
