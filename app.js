@@ -3,6 +3,7 @@ const STORAGE_KEY = 'pft_data_v4';
 const DRAFT_STORAGE_KEY = 'pft_month_drafts_v4';
 const DRAFT_SESSION_LEGACY_KEY = 'pft_month_drafts_v4';
 const DU_PHONG_TARGET = 180;
+const DATA_VERSION = 7;
 const MONTHS_VI = ['Tháng 1','Tháng 2','Tháng 3','Tháng 4','Tháng 5','Tháng 6','Tháng 7','Tháng 8','Tháng 9','Tháng 10','Tháng 11','Tháng 12'];
 const MONTHS_SHORT = ['T1','T2','T3','T4','T5','T6','T7','T8','T9','T10','T11','T12'];
 
@@ -87,14 +88,14 @@ const BDS_PROJECT = {
   phatCham: '0,05%/ngày',
 };
 const BDS_SCHEDULE = [
-  { label: 'Đợt 1 — Ký HĐ', sub: 'Vốn tự có', date: '2026-03-30', pct: 10, amount: 333.5, nguon: 'tc' },
-  { label: 'Đợt 2 — 15 ngày sau', sub: 'NH giải ngân', date: '2026-04-14', pct: 40, amount: 1334.1, nguon: 'nh' },
-  { label: 'Đợt 3 — Tự có', sub: '240 ngày từ Đ1', date: '2026-11-25', pct: 5, amount: 166.8, nguon: 'tc' },
-  { label: 'Đợt 3 — NH giải ngân', sub: '240 ngày từ Đ1', date: '2026-11-25', pct: 15, amount: 500.3, nguon: 'nh' },
-  { label: 'Đợt 4 — Tự có', sub: 'Bàn giao (incl VAT ĐS)', date: '2027-09-21', pct: 5, amount: 181.4, nguon: 'tc' },
-  { label: 'Đợt 4 — NH giải ngân', sub: 'Bàn giao ~Q2/2027', date: '2027-09-21', pct: 20, amount: 667.1, nguon: 'nh' },
+  { label: 'Đợt 1 — Ký HĐ', sub: 'Vốn tự có', date: '2026-03-11', pct: 10, amount: 333.5, nguon: 'tc' },
+  { label: 'Đợt 2 — 15 ngày sau', sub: 'NH giải ngân', date: '2026-03-26', pct: 40, amount: 1334.1, nguon: 'nh' },
+  { label: 'Đợt 3 — Tự có', sub: '240 ngày từ Đ1', date: '2026-11-06', pct: 5, amount: 166.8, nguon: 'tc' },
+  { label: 'Đợt 3 — NH giải ngân', sub: '240 ngày từ Đ1', date: '2026-11-06', pct: 15, amount: 500.3, nguon: 'nh' },
+  { label: 'Đợt 4 — Tự có', sub: 'Bàn giao (incl VAT ĐS)', date: '2027-09-02', pct: 5, amount: 181.4, nguon: 'tc' },
+  { label: 'Đợt 4 — NH giải ngân', sub: 'Bàn giao ~Q2/2027', date: '2027-09-02', pct: 20, amount: 667.1, nguon: 'nh' },
   { label: 'Đợt 5 — Cấp GCN', sub: 'Sau cấp sổ hồng', date: null, pct: 5, amount: 152.2, nguon: 'tc' },
-  { label: 'Phí bảo trì 2%', sub: 'Nộp trước bàn giao', date: '2027-09-21', pct: null, amount: 60.9, nguon: 'tc' },
+  { label: 'Phí bảo trì 2%', sub: 'Nộp trước bàn giao', date: '2027-09-02', pct: null, amount: 60.9, nguon: 'tc' },
 ];
 
 function getAssetVal(data, field) {
@@ -141,7 +142,7 @@ function makeKey(month, year) {
 }
 
 async function persistData(data) {
-  data._version = 4;
+  data._version = DATA_VERSION;
   setDataLocal(data);
   if (window.__WP_FINANCE && typeof window.__WP_FINANCE.save === 'function') {
     await window.__WP_FINANCE.save(data);
@@ -196,6 +197,46 @@ function migrateFromV3() {
     ensureV4Format(data);
     setDataLocal(data);
   }
+}
+
+function getDefaultVoHousingExpense(month, year) {
+  if (year === 2026) return [4, 7, 10].includes(month) ? 16.7 : 1.7;
+  if (year >= 2027) return '';
+  return 7;
+}
+
+function splitLegacyVoHousingExpense(entry, month, year) {
+  if (!entry || typeof entry !== 'object' || entry.vo_tien_nha != null) return false;
+  const oldTotal = Number(entry.vo_chi_tieu) || 0;
+  const defaultHousing = Number(getDefaultVoHousingExpense(month, year)) || 0;
+  const housing = Math.min(defaultHousing, Math.max(oldTotal, 0));
+  entry.vo_tien_nha = housing;
+  entry.vo_chi_tieu = Number((oldTotal - housing).toFixed(10));
+  return true;
+}
+
+function migrateVoHousingExpenseFields(data) {
+  const version = Number(data._version) || 0;
+  const needsLegacyReallocation = version < 6;
+  const needsVersionBump = version < DATA_VERSION;
+  let changed = false;
+  Object.keys(data).forEach(key => {
+    if (!/^\d{4}-\d{2}$/.test(key)) return;
+    const entry = data[key];
+    if (!entry || typeof entry !== 'object') return;
+    if (!needsLegacyReallocation && entry.vo_tien_nha != null) return;
+
+    const oldTotal = (Number(entry.vo_chi_tieu) || 0) + (Number(entry.vo_tien_nha) || 0);
+    const [year, month] = key.split('-').map(Number);
+    const defaultHousing = Number(getDefaultVoHousingExpense(month, year)) || 0;
+    const housing = Math.min(defaultHousing, Math.max(oldTotal, 0));
+    const otherExpenses = Number((oldTotal - housing).toFixed(10));
+    if (entry.vo_chi_tieu !== otherExpenses || entry.vo_tien_nha !== housing) changed = true;
+    entry.vo_tien_nha = housing;
+    entry.vo_chi_tieu = otherExpenses;
+  });
+  if (needsVersionBump || changed) data._version = DATA_VERSION;
+  return needsVersionBump || changed;
 }
 
 function migrateBdsFields() {
@@ -333,6 +374,7 @@ function handleImportFile(e) {
     try {
       const data = JSON.parse(ev.target.result);
       if (typeof data !== 'object' || data === null) throw new Error('Invalid');
+      migrateVoHousingExpenseFields(data);
       try {
         await persistData(data);
       } catch {
@@ -401,10 +443,10 @@ const CalcEngine = {
   },
 
   // FORMULAS-V4.md §2 — Phân Bổ Thu Nhập Vợ
-  voSection(voLuong, chiGiaDinh, voChi, voTietKiem, voTkNhom) {
+  voSection(voLuong, chiGiaDinh, voChi, voTienNha, voTietKiem, voTkNhom) {
     const voChongCk = +chiGiaDinh.toFixed(1);
     const voThuNhap = +(voLuong + voChongCk).toFixed(1);
-    const voChenhLech = +(voThuNhap - voChi - voTietKiem - voTkNhom).toFixed(1);
+    const voChenhLech = +(voThuNhap - voChi - voTienNha - voTietKiem - voTkNhom).toFixed(1);
     return { vo_chong_ck: voChongCk, vo_thu_nhap: voThuNhap, vo_chenh_lech: voChenhLech };
   },
 
@@ -473,6 +515,7 @@ const CalcEngine = {
       entry.vo_luong || 0,
       entry.chi_gia_dinh || 0,
       entry.vo_chi_tieu || 0,
+      entry.vo_tien_nha || 0,
       entry.vo_tiet_kiem || 0,
       entry.vo_tk_nhom || 0
     );
@@ -690,6 +733,10 @@ function updateDraftIndicator(show) {
 
 function applyEntryToForm(entry) {
   if (!entry) return;
+  entry = { ...entry };
+  const month = parseInt(document.getElementById('sel-month').value);
+  const year = getSelectedCalendarYear();
+  splitLegacyVoHousingExpense(entry, month, year);
   const allIds = getAllMonthlyFieldIds();
   allIds.forEach(f => {
     const el = document.getElementById(f);
@@ -878,6 +925,7 @@ function loadFormForMonth() {
       const el = document.getElementById(f);
       if (el && !el.classList.contains('computed') && el.type !== 'hidden') el.value = '';
     });
+    document.getElementById('vo_tien_nha').value = getDefaultVoHousingExpense(m, y);
     updateDraftIndicator(false);
     setFormMode('new');
   }
@@ -1244,7 +1292,8 @@ function renderSummaryCards(filled, initial, year) {
 
   const totalIncome = filled.reduce((s, e) => s + (e.data.thu_nhap || 0) + (e.data.vo_luong || 0), 0);
   const totalExpenses = filled.reduce((s, e) => {
-    return s + ['chi_rieng','bieu_bo_me','chi_tieu_khac'].reduce((ss, f) => ss + (e.data[f] || 0), 0) + (e.data.vo_chi_tieu || 0);
+    return s + ['chi_rieng','bieu_bo_me','chi_tieu_khac'].reduce((ss, f) => ss + (e.data[f] || 0), 0)
+      + (e.data.vo_chi_tieu || 0) + (e.data.vo_tien_nha || 0);
   }, 0);
   const investAllocated = filled.reduce((s, e) => {
     return s + ['dt_crypto','dt_chung_khoan','dt_vang','dt_bac','bds_tong','tiet_kiem','vo_tiet_kiem'].reduce((ss, f) => ss + (e.data[f] || 0), 0);
@@ -1427,7 +1476,7 @@ function generateInsights(filled, initial, src, m) {
     const duPhong = src.ts_du_phong || 0;
     const avgExpense = filled.reduce((s, e) => {
       return s + ['chi_rieng', 'bieu_bo_me', 'chi_tieu_khac'].reduce((ss, f) => ss + (e.data[f] || 0), 0)
-        + (e.data.vo_chi_tieu || 0);
+        + (e.data.vo_chi_tieu || 0) + (e.data.vo_tien_nha || 0);
     }, 0) / filled.length;
 
     if (avgExpense > 0) {
@@ -1881,7 +1930,8 @@ function renderThuChiFamilyChart(entries) {
   });
   const chiTieu = entries.map(e => {
     if (!e.data) return null;
-    return ['chi_rieng','bieu_bo_me','chi_tieu_khac'].reduce((s, f) => s + (e.data[f] || 0), 0) + (e.data.vo_chi_tieu || 0);
+    return ['chi_rieng','bieu_bo_me','chi_tieu_khac'].reduce((s, f) => s + (e.data[f] || 0), 0)
+      + (e.data.vo_chi_tieu || 0) + (e.data.vo_tien_nha || 0);
   });
 
   if (!thuNhap.some(v => v !== null) && !chiTieu.some(v => v !== null)) return;
@@ -2024,7 +2074,9 @@ function renderThuChiVoTable(entries) {
   voRow('Thu nhập vợ', d => d.vo_luong || 0, 'row-income-detail');
   voRow('Chồng CK (đưa vợ)', d => d.chi_gia_dinh || 0, 'row-income-detail');
 
-  voRow('CHI TIÊU', d => d.vo_chi_tieu || 0, 'row-expense-total');
+  voRowSum('TỔNG CHI TIÊU', ['vo_chi_tieu', 'vo_tien_nha'], 'row-expense-total');
+  voRow('Chi tiêu', d => d.vo_chi_tieu || 0, 'row-expense-detail');
+  voRow('Tiền nhà', d => d.vo_tien_nha || 0, 'row-expense-detail');
 
   voRowSum('TIẾT KIỆM', savingsFields, 'row-invest-total');
   voRow('TK gửi kỳ hạn', d => d.vo_tiet_kiem || 0, 'row-invest-detail');
@@ -2238,6 +2290,7 @@ BDS_SOURCE_FIELDS.forEach(f => {
 ['vo_luong', 'vo_chi_tieu', 'vo_tiet_kiem', 'vo_tk_nhom'].forEach(f => {
   document.getElementById(f).addEventListener('input', updateFormCalcs);
 });
+document.getElementById('vo_tien_nha').addEventListener('input', updateFormCalcs);
 
 document.querySelectorAll('#finance-form input[data-sum]').forEach(inp => {
   inp.addEventListener('input', () => {
@@ -2314,6 +2367,8 @@ document.getElementById('import-input').addEventListener('change', handleImportF
 
 // ===== MIGRATE OLD DATA =====
 migrateFromV3();
+const storedData = getData();
+if (migrateVoHousingExpenseFields(storedData)) setDataLocal(storedData);
 migrateBdsFields();
 migrateMetalFields();
 migratePhuongBalance();
