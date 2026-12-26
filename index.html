@@ -138,7 +138,7 @@
 
       <div class="form-section">
         <h2><span class="section-badge badge-wife"></span>Phân Bổ Thu Nhập — Vợ (Triệu VNĐ)</h2>
-        <p class="section-note">Thu nhập vợ = Thu nhập vợ + Chồng CK (tự động). Tiền nhà gồm tiền thuê nhà, điện, nước và internet; Chi tiêu là các khoản khác trong tháng. Từ 2027, nhập Tiền nhà theo số thực tế từng tháng. TK Nhóm: dương = góp phường (cộng dồn TK Phường/Hụi), âm = lấy phường (tiền mặt vợ tăng, TK Phường/Hụi giảm).</p>
+        <p class="section-note">Thu nhập vợ = Thu nhập vợ + Chồng CK (tự động). Tiền nhà gồm tiền thuê nhà, điện, nước và internet; Chi tiêu là các khoản khác trong tháng. Từ 2027, nhập Tiền nhà theo số thực tế từng tháng. Phường 1/2: dương = đóng góp, âm = lấy phường. Tiền mặt vợ tăng khi lấy phường; TK Phường/Hụi tương ứng giảm.</p>
         <div class="form-grid">
           <div class="form-field"><label for="vo_luong">Thu nhập vợ</label><input type="number" id="vo_luong" name="vo_luong" placeholder="0" min="0" step="0.1"></div>
           <div class="form-field"><label for="vo_chong_ck">Chồng CK <span class="field-hint">(tự động)</span></label><input type="number" id="vo_chong_ck" name="vo_chong_ck" class="computed" readonly tabindex="-1"></div>
@@ -146,7 +146,9 @@
           <div class="form-field"><label for="vo_chi_tieu">Chi tiêu</label><input type="number" id="vo_chi_tieu" name="vo_chi_tieu" placeholder="0" min="0" step="0.1"></div>
           <div class="form-field"><label for="vo_tien_nha">Tiền nhà</label><input type="number" id="vo_tien_nha" name="vo_tien_nha" placeholder="0" min="0" step="0.1"></div>
           <div class="form-field"><label for="vo_tiet_kiem">TK Gửi Kỳ Hạn</label><input type="number" id="vo_tiet_kiem" name="vo_tiet_kiem" placeholder="0" min="0" step="0.1"></div>
-          <div class="form-field"><label for="vo_tk_nhom">TK Nhóm (Phường/Hụi)</label><input type="number" id="vo_tk_nhom" name="vo_tk_nhom" placeholder="0" step="0.1" title="Dương: góp phường; âm: rút khi lấy phường"></div>
+          <input type="hidden" id="vo_tk_nhom" name="vo_tk_nhom">
+          <div class="form-field"><label for="vo_tk_nhom_1">TK Nhóm — Phường 1</label><input type="number" id="vo_tk_nhom_1" name="vo_tk_nhom_1" placeholder="0" step="0.1" title="Dương: đóng Phường 1; âm: lấy Phường 1"></div>
+          <div class="form-field"><label for="vo_tk_nhom_2">TK Nhóm — Phường 2</label><input type="number" id="vo_tk_nhom_2" name="vo_tk_nhom_2" placeholder="0" step="0.1" title="Dương: đóng Phường 2; âm: lấy Phường 2"></div>
           <div class="form-field"><label for="vo_chenh_lech">Chênh lệch <span class="field-hint">(tự động)</span></label><input type="number" id="vo_chenh_lech" name="vo_chenh_lech" class="computed" readonly tabindex="-1"></div>
         </div>
         <div class="form-field form-field-note">
@@ -199,7 +201,9 @@
           </div>
           <div class="form-grid">
             <div class="form-field"><label>TK Gửi KH Khác <span class="field-hint">(tự động)</span></label><input type="number" id="ts_tien_gui" name="ts_tien_gui" class="computed" readonly tabindex="-1"></div>
-            <div class="form-field"><label>TK Phường/Hụi <span class="field-hint">(tự động, cộng dồn)</span></label><input type="number" id="ts_phuong" name="ts_phuong" class="computed" readonly tabindex="-1"></div>
+            <div class="form-field"><label>TK Phường 1 <span class="field-hint">(tự động)</span></label><input type="number" id="ts_phuong_1" name="ts_phuong_1" class="computed" readonly tabindex="-1"></div>
+            <div class="form-field"><label>TK Phường 2 <span class="field-hint">(tự động)</span></label><input type="number" id="ts_phuong_2" name="ts_phuong_2" class="computed" readonly tabindex="-1"></div>
+            <input type="hidden" id="ts_phuong" name="ts_phuong">
           </div>
         </div>
 
@@ -353,7 +357,9 @@
           </div>
           <div class="form-grid">
             <div class="form-field"><label>TK Gửi KH Khác</label><input type="number" id="init_ts_tien_gui" placeholder="0" min="0" step="0.1"></div>
-            <div class="form-field"><label>TK Phường/Hụi</label><input type="number" id="init_ts_phuong" placeholder="0" step="0.1"></div>
+            <div class="form-field"><label>TK Phường 1</label><input type="number" id="init_ts_phuong_1" placeholder="0" step="0.1" data-sum="init_ts_phuong"></div>
+            <div class="form-field"><label>TK Phường 2</label><input type="number" id="init_ts_phuong_2" placeholder="0" step="0.1" data-sum="init_ts_phuong"></div>
+            <input type="hidden" id="init_ts_phuong" name="init_ts_phuong">
           </div>
         </div>
 

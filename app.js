@@ -3,7 +3,7 @@ const STORAGE_KEY = 'pft_data_v4';
 const DRAFT_STORAGE_KEY = 'pft_month_drafts_v4';
 const DRAFT_SESSION_LEGACY_KEY = 'pft_month_drafts_v4';
 const DU_PHONG_TARGET = 180;
-const DATA_VERSION = 7;
+const DATA_VERSION = 8;
 const MONTHS_VI = ['Tháng 1','Tháng 2','Tháng 3','Tháng 4','Tháng 5','Tháng 6','Tháng 7','Tháng 8','Tháng 9','Tháng 10','Tháng 11','Tháng 12'];
 const MONTHS_SHORT = ['T1','T2','T3','T4','T5','T6','T7','T8','T9','T10','T11','T12'];
 
@@ -58,7 +58,7 @@ const VDT_SUB_MAP = {
 
 const OPENING_FIELDS = [
   'sub_tienmat_vo','sub_tienmat_chong','ts_tien_mat',
-  'ts_du_phong','ts_tien_gui','ts_phuong',
+  'ts_du_phong','ts_tien_gui','ts_phuong','ts_phuong_1','ts_phuong_2',
   'sub_crypto_ledger_btc','sub_crypto_ledger_eth',
   'sub_crypto_binance_btc','sub_crypto_binance_eth',
   'sub_crypto_binance_usdt','sub_crypto_binance_others',
@@ -312,22 +312,99 @@ function recascadeAllMonthlyAutoFields() {
   if (hasMonth) setDataLocal(data);
 }
 
+function migratePhuongSplit() {
+  const data = getData();
+  let changed = false;
+  const splitEntry = entry => {
+    if (!entry || typeof entry !== 'object') return;
+    if (entry.vo_tk_nhom_1 == null) {
+      entry.vo_tk_nhom_1 = entry.vo_tk_nhom || 0;
+      changed = true;
+    }
+    if (entry.vo_tk_nhom_2 == null) {
+      entry.vo_tk_nhom_2 = 0;
+      changed = true;
+    }
+    const p1 = Number(entry.vo_tk_nhom_1 || 0);
+    const p2 = Number(entry.vo_tk_nhom_2 || 0);
+    if (entry.vo_tk_nhom_1 !== p1) {
+      entry.vo_tk_nhom_1 = p1;
+      changed = true;
+    }
+    if (entry.vo_tk_nhom_2 !== p2) {
+      entry.vo_tk_nhom_2 = p2;
+      changed = true;
+    }
+    const total = +(p1 + p2).toFixed(1);
+    if (entry.vo_tk_nhom !== total) {
+      entry.vo_tk_nhom = total;
+      changed = true;
+    }
+  };
+
+  if (data.initial) {
+    if (data.initial.ts_phuong_1 == null) {
+      data.initial.ts_phuong_1 = data.initial.ts_phuong || 0;
+      changed = true;
+    }
+    if (data.initial.ts_phuong_2 == null) {
+      data.initial.ts_phuong_2 = 0;
+      changed = true;
+    }
+    const p1 = Number(data.initial.ts_phuong_1 || 0);
+    const p2 = Number(data.initial.ts_phuong_2 || 0);
+    if (data.initial.ts_phuong_1 !== p1) {
+      data.initial.ts_phuong_1 = p1;
+      changed = true;
+    }
+    if (data.initial.ts_phuong_2 !== p2) {
+      data.initial.ts_phuong_2 = p2;
+      changed = true;
+    }
+    const initialTotal = +(p1 + p2).toFixed(1);
+    if (data.initial.ts_phuong !== initialTotal) {
+      data.initial.ts_phuong = initialTotal;
+      changed = true;
+    }
+  }
+
+  Object.keys(data).forEach(key => {
+    if (/^\d{4}-\d{2}$/.test(key)) splitEntry(data[key]);
+  });
+  if (changed || Number(data._version) < DATA_VERSION) {
+    data._version = DATA_VERSION;
+    setDataLocal(data);
+  }
+}
+
 function migratePhuongBalance() {
   const data = getData();
   let changed = false;
-  if (data.initial && data.initial.ts_phuong == null) {
-    data.initial.ts_phuong = 0;
+  if (data.initial && data.initial.ts_phuong_1 == null) {
+    data.initial.ts_phuong_1 = data.initial.ts_phuong || 0;
+    changed = true;
+  }
+  if (data.initial && data.initial.ts_phuong_2 == null) {
+    data.initial.ts_phuong_2 = 0;
     changed = true;
   }
   let cm = START_MONTH, cy = START_YEAR;
-  let balance = data.initial?.ts_phuong || 0;
+  let balance1 = Number(data.initial?.ts_phuong_1 || 0);
+  let balance2 = Number(data.initial?.ts_phuong_2 || 0);
   while (true) {
     const k = makeKey(cm, cy);
     if (!data[k]) break;
-    balance += data[k].vo_tk_nhom || 0;
-    const newBal = +balance.toFixed(1);
-    if (data[k].ts_phuong !== newBal) {
-      data[k].ts_phuong = newBal;
+    balance1 += Number(data[k].vo_tk_nhom_1 || 0);
+    balance2 += Number(data[k].vo_tk_nhom_2 || 0);
+    const newBal1 = +balance1.toFixed(1);
+    const newBal2 = +balance2.toFixed(1);
+    const newTotal = +(newBal1 + newBal2).toFixed(1);
+    if (data[k].ts_phuong_1 !== newBal1 ||
+        data[k].ts_phuong_2 !== newBal2 ||
+        data[k].ts_phuong !== newTotal) {
+      data[k].ts_phuong_1 = newBal1;
+      data[k].ts_phuong_2 = newBal2;
+      data[k].ts_phuong = newTotal;
       changed = true;
     }
     cm++;
@@ -381,6 +458,8 @@ function handleImportFile(e) {
         showToast('Không lưu được lên WordPress. Kiểm tra mạng và thử lại.', 'error');
         return;
       }
+      migratePhuongSplit();
+      migratePhuongBalance();
       try {
         localStorage.removeItem(DRAFT_STORAGE_KEY);
         sessionStorage.removeItem(DRAFT_SESSION_LEGACY_KEY);
@@ -483,8 +562,14 @@ const CalcEngine = {
   },
 
   // FORMULAS-V4.md §6 — TK Phường/Hụi
-  phuong(openingPhuong, voTkNhom) {
-    return +((openingPhuong || 0) + (voTkNhom || 0)).toFixed(1);
+  phuong(opening, voTkNhom1, voTkNhom2) {
+    const ts_phuong_1 = +(Number(opening.ts_phuong_1 ?? opening.ts_phuong ?? 0) + Number(voTkNhom1 || 0)).toFixed(1);
+    const ts_phuong_2 = +(Number(opening.ts_phuong_2 || 0) + Number(voTkNhom2 || 0)).toFixed(1);
+    return {
+      ts_phuong_1,
+      ts_phuong_2,
+      ts_phuong: +(ts_phuong_1 + ts_phuong_2).toFixed(1),
+    };
   },
 
   // FORMULAS-V4.md §7 — Vốn Đầu Tư Cuối Tháng
@@ -511,13 +596,17 @@ const CalcEngine = {
     );
 
     // §2 Vợ section
+    const voTkNhom1 = Number(entry.vo_tk_nhom_1 ?? entry.vo_tk_nhom ?? 0);
+    const voTkNhom2 = Number(entry.vo_tk_nhom_2 || 0);
+    const voTkNhom = +(voTkNhom1 + voTkNhom2).toFixed(1);
+    result.vo_tk_nhom = voTkNhom;
     const vo = this.voSection(
       entry.vo_luong || 0,
       entry.chi_gia_dinh || 0,
       entry.vo_chi_tieu || 0,
       entry.vo_tien_nha || 0,
       entry.vo_tiet_kiem || 0,
-      entry.vo_tk_nhom || 0
+      voTkNhom
     );
     result.vo_chong_ck = vo.vo_chong_ck;
     result.vo_thu_nhap = vo.vo_thu_nhap;
@@ -549,7 +638,10 @@ const CalcEngine = {
     result.ts_tien_gui = dp.ts_tien_gui;
 
     // §6 TK Phường
-    result.ts_phuong = this.phuong(opening.ts_phuong, entry.vo_tk_nhom);
+    const phuong = this.phuong(opening, voTkNhom1, voTkNhom2);
+    result.ts_phuong_1 = phuong.ts_phuong_1;
+    result.ts_phuong_2 = phuong.ts_phuong_2;
+    result.ts_phuong = phuong.ts_phuong;
 
     // §7 Vốn đầu tư
     const vdt = this.vonDauTu(opening, entry);
@@ -596,11 +688,12 @@ function readFormValues() {
     if (el.tagName === 'TEXTAREA') entry[f] = el.value || '';
     else entry[f] = el.value !== '' ? parseFloat(el.value) : 0;
   });
+  entry.vo_tk_nhom = +((entry.vo_tk_nhom_1 || 0) + (entry.vo_tk_nhom_2 || 0)).toFixed(1);
   return entry;
 }
 
 function writeFormResults(results) {
-  const COMPUTED_WITH_LABEL = ['ts_tien_mat', 'ts_du_phong', 'ts_tien_gui', 'ts_phuong'];
+  const COMPUTED_WITH_LABEL = ['ts_tien_mat', 'ts_du_phong', 'ts_tien_gui', 'ts_phuong', 'ts_phuong_1', 'ts_phuong_2'];
   Object.keys(results).forEach(f => {
     const el = document.getElementById(f);
     if (el) el.value = typeof results[f] === 'number' ? results[f].toFixed(1) : results[f];
@@ -864,7 +957,7 @@ function initMonthSelector() {
 
 // ===== FORM MODE =====
 const ALWAYS_COMPUTED = ['chenh_lech','vo_chong_ck','vo_thu_nhap','vo_chenh_lech',
-  'sub_tienmat_vo','sub_tienmat_chong','ts_du_phong','ts_tien_gui','ts_phuong',
+  'sub_tienmat_vo','sub_tienmat_chong','ts_du_phong','ts_tien_gui','ts_phuong','ts_phuong_1','ts_phuong_2',
   'bds_tong', ...CAPITAL_FIELDS];
 
 function setFormMode(mode) {
@@ -2042,7 +2135,7 @@ function renderThuChiChongTable(entries) {
 function renderThuChiVoTable(entries) {
   const numFilled = entries.filter(e => e.data).length;
   const incomeFields = ['vo_luong', 'chi_gia_dinh'];
-  const savingsFields = ['vo_tiet_kiem', 'vo_tk_nhom'];
+  const savingsFields = ['vo_tiet_kiem', 'vo_tk_nhom_1', 'vo_tk_nhom_2'];
 
   let html = '<table class="data-table"><thead><tr><th>Hạng mục</th>';
   entries.forEach(e => { html += `<th>${MONTHS_SHORT[e.month - 1]}</th>`; });
@@ -2080,7 +2173,8 @@ function renderThuChiVoTable(entries) {
 
   voRowSum('TIẾT KIỆM', savingsFields, 'row-invest-total');
   voRow('TK gửi kỳ hạn', d => d.vo_tiet_kiem || 0, 'row-invest-detail');
-  voRow('TK Nhóm (Phường/Hụi)', d => d.vo_tk_nhom || 0, 'row-invest-detail');
+  voRow('TK Nhóm — Phường 1', d => d.vo_tk_nhom_1 || 0, 'row-invest-detail');
+  voRow('TK Nhóm — Phường 2', d => d.vo_tk_nhom_2 || 0, 'row-invest-detail');
 
   let rowTotal = 0;
   html += '<tr class="row-chenh-lech"><td>CHÊNH LỆCH</td>';
@@ -2131,8 +2225,20 @@ function renderAssetTable(entries, initial, year) {
     html += '</tr>';
   }
 
+  function assetNamedDetailRow(field, label, detailClass) {
+    html += `<tr class="${detailClass}"><td>${label}</td>`;
+    if (showInit) html += `<td>${fmt(getAssetVal(initial, field))}</td>`;
+    entries.forEach(e => {
+      html += e.data ? `<td>${fmt(getAssetVal(e.data, field))}</td>` : '<td>—</td>';
+    });
+    html += '</tr>';
+  }
+
   assetGroupHeader('Tiền mặt & TK', CASH_FIELDS, 'row-asset-cash');
   CASH_FIELDS.forEach(f => assetDetailRow(f, 'row-asset-cash-detail'));
+  assetNamedDetailRow('ts_tien_gui', 'TK Gửi KH Khác', 'row-asset-cash-detail');
+  assetNamedDetailRow('ts_phuong_1', 'TK Phường 1', 'row-asset-cash-detail');
+  assetNamedDetailRow('ts_phuong_2', 'TK Phường 2', 'row-asset-cash-detail');
 
   assetGroupHeader('Tổng Tài Sản ĐT', INVEST_DT_FIELDS, 'row-asset-invest');
   INVEST_DT_FIELDS.forEach(f => assetDetailRow(f, 'row-asset-invest-detail'));
@@ -2287,7 +2393,7 @@ BDS_SOURCE_FIELDS.forEach(f => {
   document.getElementById(f).addEventListener('input', updateFormCalcs);
 });
 
-['vo_luong', 'vo_chi_tieu', 'vo_tiet_kiem', 'vo_tk_nhom'].forEach(f => {
+['vo_luong', 'vo_chi_tieu', 'vo_tiet_kiem', 'vo_tk_nhom_1', 'vo_tk_nhom_2'].forEach(f => {
   document.getElementById(f).addEventListener('input', updateFormCalcs);
 });
 document.getElementById('vo_tien_nha').addEventListener('input', updateFormCalcs);
@@ -2334,7 +2440,7 @@ document.querySelectorAll('#snapshot-form input[data-sum]').forEach(inp => {
     if (inp.dataset.sum === 'init_ts_vang') recalcSnapshotVangDt();
   });
 });
-['init_ts_tien_gui', 'init_ts_phuong'].forEach(id => {
+['init_ts_tien_gui', 'init_ts_phuong_1', 'init_ts_phuong_2'].forEach(id => {
   const el = document.getElementById(id);
   if (el) el.addEventListener('input', () => {
     updateTkKhacTotalLabel(
@@ -2371,6 +2477,7 @@ const storedData = getData();
 if (migrateVoHousingExpenseFields(storedData)) setDataLocal(storedData);
 migrateBdsFields();
 migrateMetalFields();
+migratePhuongSplit();
 migratePhuongBalance();
 recascadeAllMonthlyAutoFields();
 
