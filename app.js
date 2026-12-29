@@ -3,6 +3,7 @@ const STORAGE_KEY = 'pft_data_v4';
 const DRAFT_STORAGE_KEY = 'pft_month_drafts_v4';
 const DRAFT_SESSION_LEGACY_KEY = 'pft_month_drafts_v4';
 const DU_PHONG_TARGET = 180;
+const EMERGENCY_FUND_TARGET_MONTHS = 6;
 const DATA_VERSION = 8;
 const MONTHS_VI = ['Tháng 1','Tháng 2','Tháng 3','Tháng 4','Tháng 5','Tháng 6','Tháng 7','Tháng 8','Tháng 9','Tháng 10','Tháng 11','Tháng 12'];
 const MONTHS_SHORT = ['T1','T2','T3','T4','T5','T6','T7','T8','T9','T10','T11','T12'];
@@ -16,6 +17,14 @@ const BDS_SOURCE_FIELDS = ['bds_tu_tien_mat_chong','bds_tu_tien_mat_vo','bds_tu_
 
 const ASSET_FIELDS = ['ts_tien_mat','ts_du_phong','ts_tk_khac','ts_crypto','ts_chung_khoan','ts_vang','ts_bac','ts_bds'];
 const ASSET_LABELS = ['TK Thanh toán','Dự phòng (gửi KH)','Tiền TK Khác','Crypto','Chứng khoán','Vàng','Bạc','BĐS'];
+const ASSET_CHART_ORDER = [7, 5, 6, 3, 4, 1, 2, 0];
+const ASSET_MIX_GROUPS = [
+  { label: 'Bất động sản', fields: ['ts_bds'], color: '#1a365d' },
+  { label: 'Vàng & bạc', fields: ['ts_vang','ts_bac'], color: '#eab308' },
+  { label: 'Crypto', fields: ['ts_crypto'], color: '#7c3aed' },
+  { label: 'Chứng khoán', fields: ['ts_chung_khoan'], color: '#2563eb' },
+  { label: 'Tiền mặt & tiền gửi', fields: ['ts_tien_mat','ts_du_phong','ts_tk_khac'], color: '#16a34a' },
+];
 
 const CAPITAL_FIELDS = ['vdt_tien_gui','vdt_crypto','vdt_chung_khoan','vdt_vang','vdt_bac','vdt_bds'];
 const CAPITAL_LABELS = ['Tiền gửi KH','Crypto','Chứng khoán','Vàng','Bạc','BĐS'];
@@ -30,8 +39,8 @@ const CAPITAL_DISPLAY_LABELS = ['Crypto','Chứng khoán','Vàng','Bạc','BĐS'
 const INVEST_DISPLAY_FIELDS = ['ts_crypto','ts_chung_khoan','ts_vang_dt','ts_bac','ts_bds'];
 const INVEST_DISPLAY_LABELS = ['Crypto','Chứng khoán','Vàng (ĐT)','Bạc','BĐS'];
 
-const CHART_COLORS = ['#1a365d','#0d9488','#06b6d4','#7c3aed','#dc2626','#d97706','#64748b','#2563eb'];
-const CHART_COLORS_LIGHT = ['rgba(26,54,93,0.15)','rgba(13,148,136,0.15)','rgba(6,182,212,0.15)','rgba(124,58,237,0.15)','rgba(220,38,38,0.15)','rgba(217,119,6,0.15)','rgba(100,116,139,0.15)','rgba(37,99,235,0.15)'];
+const CHART_COLORS = ['#16a34a','#c026d3','#475569','#7c3aed','#2563eb','#eab308','#94a3b8','#1a365d'];
+const CHART_COLORS_LIGHT = ['rgba(22,163,74,0.15)','rgba(192,38,211,0.15)','rgba(71,85,105,0.15)','rgba(124,58,237,0.15)','rgba(37,99,235,0.15)','rgba(234,179,8,0.15)','rgba(148,163,184,0.15)','rgba(26,54,93,0.15)'];
 
 const ALL_FORM_FIELDS = [...OVERVIEW_FIELDS, ...ASSET_FIELDS.filter(f => f !== 'ts_tk_khac'), ...CAPITAL_FIELDS];
 const START_YEAR = 2026;
@@ -104,9 +113,20 @@ function getAssetVal(data, field) {
   return data[field] || 0;
 }
 
+function getHouseholdMonthlyIncome(data) {
+  if (!data) return 0;
+  return (data.thu_nhap || 0) + (data.vo_luong || 0);
+}
+
+function getHouseholdMonthlyExpenses(data) {
+  if (!data) return 0;
+  return ['chi_rieng','bieu_bo_me','chi_tieu_khac'].reduce((sum, field) => sum + (data[field] || 0), 0)
+    + (data.vo_chi_tieu || 0) + (data.vo_tien_nha || 0);
+}
+
 // ===== STATE =====
 let formMode = 'new';
-let chartStacked = null, chartDonut = null, chartPerf = null, chartCryptoDonut = null, chartStockDonut = null, chartThuChiFamily = null;
+let chartStacked = null, chartDonut = null, chartPerf = null, chartCryptoDonut = null, chartStockDonut = null, chartThuChiFamily = null, chartEmergencyFund = null, chartAssetMix = null;
 
 const pctLabelPlugin = {
   id: 'pctLabels',
@@ -1435,6 +1455,8 @@ function renderDashboard() {
   renderCryptoDonut(filled, initial, year, allTime);
   renderStockDonut(filled, initial, year, allTime);
   renderThuChiFamilyChart(entries, allTime);
+  renderEmergencyFundChart(entries, allTime);
+  renderAssetMixChart(entries, initial, year, allTime);
   renderThuChiChongTable(entries, allTime);
   renderThuChiVoTable(entries, allTime);
   renderAssetTable(entries, initial, year, allTime);
@@ -1447,11 +1469,8 @@ function renderSummaryCards(filled, initial, year, allTime = false) {
   const latest = filled.length ? filled[filled.length - 1].data : null;
   const src = latest || initial;
 
-  const totalIncome = filled.reduce((s, e) => s + (e.data.thu_nhap || 0) + (e.data.vo_luong || 0), 0);
-  const totalExpenses = filled.reduce((s, e) => {
-    return s + ['chi_rieng','bieu_bo_me','chi_tieu_khac'].reduce((ss, f) => ss + (e.data[f] || 0), 0)
-      + (e.data.vo_chi_tieu || 0) + (e.data.vo_tien_nha || 0);
-  }, 0);
+  const totalIncome = filled.reduce((sum, e) => sum + getHouseholdMonthlyIncome(e.data), 0);
+  const totalExpenses = filled.reduce((sum, e) => sum + getHouseholdMonthlyExpenses(e.data), 0);
   const investAllocated = filled.reduce((s, e) => {
     return s + ['dt_crypto','dt_chung_khoan','dt_vang','dt_bac','bds_tong','tiet_kiem','vo_tiet_kiem'].reduce((ss, f) => ss + (e.data[f] || 0), 0);
   }, 0);
@@ -1864,10 +1883,10 @@ function renderStackedChart(entries, initial, year, allTime = false) {
 
   if (!points.some(p => p !== null)) return;
 
-  const datasets = ASSET_LABELS.map((label, i) => ({
-    label,
-    data: points.map(d => d ? getAssetVal(d, ASSET_FIELDS[i]) : 0),
-    backgroundColor: CHART_COLORS[i],
+  const datasets = ASSET_CHART_ORDER.map(index => ({
+    label: ASSET_LABELS[index],
+    data: points.map(d => d ? getAssetVal(d, ASSET_FIELDS[index]) : 0),
+    backgroundColor: CHART_COLORS[index],
     borderRadius: 3,
   }));
 
@@ -1904,15 +1923,17 @@ function renderDonutChart(filled, initial, year, allTime = false) {
   const src = filled.length ? filled[filled.length - 1].data : ((allTime || year === START_YEAR) && initial ? initial : null);
   if (!src) return;
 
-  const values = ASSET_FIELDS.map(f => getAssetVal(src, f));
+  const values = ASSET_CHART_ORDER.map(index => getAssetVal(src, ASSET_FIELDS[index]));
+  const labels = ASSET_CHART_ORDER.map(index => ASSET_LABELS[index]);
+  const colors = ASSET_CHART_ORDER.map(index => CHART_COLORS[index]);
   const total = values.reduce((a, b) => a + b, 0);
   if (total === 0) return;
 
   chartDonut = new Chart(ctx, {
     type: 'doughnut',
     data: {
-      labels: ASSET_LABELS,
-      datasets: [{ data: values, backgroundColor: CHART_COLORS, borderWidth: 2, borderColor: '#fff' }]
+      labels,
+      datasets: [{ data: values, backgroundColor: colors, borderWidth: 2, borderColor: '#fff' }]
     },
     options: {
       responsive: true, maintainAspectRatio: false, cutout: '55%',
@@ -2007,8 +2028,9 @@ function renderPerfChart(entries, initial, year, allTime = false) {
 
   if (!points.some(p => p !== null)) return;
 
-  const perfColors = CHART_COLORS.slice(3);
-  const perfColorsLight = CHART_COLORS_LIGHT.slice(3);
+  const performanceColorIndexes = [3, 4, 5, 6, 7];
+  const perfColors = performanceColorIndexes.map(index => CHART_COLORS[index]);
+  const perfColorsLight = performanceColorIndexes.map(index => CHART_COLORS_LIGHT[index]);
   const datasets = INVEST_DISPLAY_LABELS.map((label, i) => {
     const af = INVEST_DISPLAY_FIELDS[i];
     const cf = CAPITAL_DISPLAY_FIELDS[i];
@@ -2035,8 +2057,8 @@ function renderPerfChart(entries, initial, year, allTime = false) {
       const tc = CAPITAL_DISPLAY_FIELDS.reduce((s, f) => s + (d[f] || 0), 0);
       return tc === 0 ? null : ((tv - tc) / tc) * 100;
     }),
-    borderColor: '#1a365d',
-    backgroundColor: 'rgba(26,54,93,0.08)',
+    borderColor: '#0f172a',
+    backgroundColor: 'rgba(15,23,42,0.08)',
     borderWidth: 3, fill: true, tension: 0.3,
     pointRadius: 5, pointHoverRadius: 8, pointHitRadius: 10, spanGaps: true,
   });
@@ -2084,17 +2106,10 @@ function renderThuChiFamilyChart(entries, allTime = false) {
   const ctx = document.getElementById('chart-thuchi-family').getContext('2d');
   if (chartThuChiFamily) chartThuChiFamily.destroy();
 
-  const expenseFields = ['chi_rieng','bieu_bo_me','chi_gia_dinh','chi_tieu_khac'];
   const labels = entries.map(e => getDashboardMonthLabel(e, allTime));
-  const thuNhap = entries.map(e => {
-    if (!e.data) return null;
-    return (e.data.thu_nhap || 0) + (e.data.vo_luong || 0);
-  });
-  const chiTieu = entries.map(e => {
-    if (!e.data) return null;
-    return ['chi_rieng','bieu_bo_me','chi_tieu_khac'].reduce((s, f) => s + (e.data[f] || 0), 0)
-      + (e.data.vo_chi_tieu || 0) + (e.data.vo_tien_nha || 0);
-  });
+  const thuNhap = entries.map(e => e.data ? getHouseholdMonthlyIncome(e.data) : null);
+  const chiTieu = entries.map(e => e.data ? getHouseholdMonthlyExpenses(e.data) : null);
+  const conLai = entries.map((e, i) => e.data ? thuNhap[i] - chiTieu[i] : null);
 
   if (!thuNhap.some(v => v !== null) && !chiTieu.some(v => v !== null)) return;
 
@@ -2104,18 +2119,179 @@ function renderThuChiFamilyChart(entries, allTime = false) {
       labels,
       datasets: [
         { label: 'Thu nhập', data: thuNhap, backgroundColor: '#16a34a', borderRadius: 4 },
-        { label: 'Chi tiêu', data: chiTieu, backgroundColor: '#dc2626', borderRadius: 4 }
+        { label: 'Chi tiêu', data: chiTieu, backgroundColor: '#dc2626', borderRadius: 4 },
+        {
+          type: 'line',
+          label: 'Còn lại sau chi tiêu',
+          data: conLai,
+          borderColor: '#2563eb',
+          pointBackgroundColor: conLai.map(value => value != null && value < 0 ? '#dc2626' : '#2563eb'),
+          pointBorderColor: conLai.map(value => value != null && value < 0 ? '#dc2626' : '#2563eb'),
+          pointRadius: 4,
+          pointHoverRadius: 6,
+          pointHitRadius: 10,
+          borderWidth: 2,
+          tension: 0.25,
+          fill: false,
+        }
       ]
     },
     options: {
       responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: { position: 'bottom', labels: { boxWidth: 12, padding: 12, font: { size: 11, family: 'Inter' } } },
         tooltip: { callbacks: { label: c => c.dataset.label + ': ' + (c.parsed.y != null ? c.parsed.y.toFixed(1) + ' tr' : '—') } }
       },
       scales: {
         x: { grid: { display: false }, ticks: { font: { size: 11, family: 'Inter' } } },
-        y: { grid: { color: '#e2e8f0' }, ticks: { font: { size: 11, family: 'Inter' }, callback: v => v + ' tr' } }
+        y: { beginAtZero: true, grid: { color: '#e2e8f0' }, ticks: { font: { size: 11, family: 'Inter' }, callback: v => v + ' tr' } }
+      }
+    }
+  });
+}
+
+function renderEmergencyFundChart(entries, allTime = false) {
+  const ctx = document.getElementById('chart-emergency-fund').getContext('2d');
+  if (chartEmergencyFund) chartEmergencyFund.destroy();
+
+  const recentExpenses = [];
+  const averageExpenseByMonth = new Map();
+  getAllEntries().forEach(entry => {
+    if (!entry.data) return;
+    recentExpenses.push(getHouseholdMonthlyExpenses(entry.data));
+    if (recentExpenses.length > 6) recentExpenses.shift();
+    const average = recentExpenses.reduce((sum, expense) => sum + expense, 0) / recentExpenses.length;
+    averageExpenseByMonth.set(makeKey(entry.month, entry.calYear), average);
+  });
+
+  const labels = entries.map(e => getDashboardMonthLabel(e, allTime));
+  const metrics = entries.map(entry => {
+    if (!entry.data) return null;
+    const averageExpense = averageExpenseByMonth.get(makeKey(entry.month, entry.calYear)) || 0;
+    if (averageExpense <= 0) return null;
+    const reserve = entry.data.ts_du_phong || 0;
+    return { reserve, averageExpense, monthsCovered: reserve / averageExpense };
+  });
+  if (!metrics.some(metric => metric !== null)) return;
+
+  chartEmergencyFund = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Quỹ dự phòng',
+          data: metrics.map(metric => metric ? metric.monthsCovered : null),
+          borderColor: '#0d9488',
+          backgroundColor: 'rgba(13,148,136,0.12)',
+          pointBackgroundColor: '#0d9488',
+          borderWidth: 2,
+          pointRadius: 3,
+          pointHoverRadius: 6,
+          pointHitRadius: 10,
+          tension: 0.25,
+          fill: true,
+          spanGaps: false,
+        },
+        {
+          label: `Mục tiêu ${EMERGENCY_FUND_TARGET_MONTHS} tháng`,
+          data: entries.map(() => EMERGENCY_FUND_TARGET_MONTHS),
+          borderColor: '#d97706',
+          borderDash: [6, 4],
+          borderWidth: 2,
+          pointRadius: 0,
+          fill: false,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 12, padding: 12, font: { size: 11, family: 'Inter' } } },
+        tooltip: { callbacks: { label: c => {
+          const metric = metrics[c.dataIndex];
+          if (c.datasetIndex !== 0) return `Mục tiêu: ${EMERGENCY_FUND_TARGET_MONTHS} tháng`;
+          if (!metric) return 'Chưa đủ dữ liệu chi tiêu';
+          return [
+            `Mức dự phòng: ${metric.monthsCovered.toFixed(1)} tháng`,
+            `Số dư quỹ: ${fmtUnit(metric.reserve)}`,
+            `Chi tiêu bình quân: ${fmtUnit(metric.averageExpense)}/tháng`
+          ];
+        } } }
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { font: { size: 11, family: 'Inter' } } },
+        y: {
+          beginAtZero: true,
+          grid: { color: '#e2e8f0' },
+          ticks: { font: { size: 11, family: 'Inter' }, callback: value => value + ' tháng' }
+        }
+      }
+    }
+  });
+}
+
+function renderAssetMixChart(entries, initial, year, allTime = false) {
+  const ctx = document.getElementById('chart-assets-mix').getContext('2d');
+  if (chartAssetMix) chartAssetMix.destroy();
+
+  const labels = [];
+  const points = [];
+  if (allTime || year === START_YEAR) {
+    labels.push(allTime ? `Đầu kỳ T${START_MONTH}/${START_YEAR}` : 'Đầu FY');
+    points.push(initial || null);
+  }
+  entries.forEach(entry => {
+    labels.push(getDashboardMonthLabel(entry, allTime));
+    points.push(entry.data);
+  });
+
+  const totals = points.map(point => point
+    ? ASSET_FIELDS.reduce((sum, field) => sum + getAssetVal(point, field), 0)
+    : 0);
+  if (!totals.some(total => total > 0)) return;
+
+  const datasets = ASSET_MIX_GROUPS.map(group => ({
+    label: group.label,
+    data: points.map((point, index) => {
+      if (!point || totals[index] <= 0) return null;
+      const value = group.fields.reduce((sum, field) => sum + getAssetVal(point, field), 0);
+      return value / totals[index] * 100;
+    }),
+    borderColor: group.color,
+    backgroundColor: group.color,
+    borderWidth: 1,
+    pointRadius: 0,
+    pointHoverRadius: 4,
+    fill: true,
+    stack: 'assetMix',
+    tension: 0.2,
+    spanGaps: false,
+  }));
+
+  chartAssetMix = new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 12, padding: 12, font: { size: 11, family: 'Inter' } } },
+        tooltip: { callbacks: { label: c => c.parsed.y == null ? `${c.dataset.label}: —` : `${c.dataset.label}: ${c.parsed.y.toFixed(1)}%` } }
+      },
+      scales: {
+        x: { stacked: true, grid: { display: false }, ticks: { font: { size: 11, family: 'Inter' } } },
+        y: {
+          stacked: true,
+          min: 0,
+          max: 100,
+          grid: { color: '#e2e8f0' },
+          ticks: { font: { size: 11, family: 'Inter' }, callback: value => value + '%' }
+        }
       }
     }
   });

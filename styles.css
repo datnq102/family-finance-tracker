@@ -539,7 +539,6 @@
   .chart-container canvas { width: 100% !important; }
   .chart-container.stacked { height: 360px; }
   .chart-container.donut { height: 300px; max-width: 360px; margin: 0 auto; }
-
   .data-table-section {
     background: var(--white);
     border-radius: 12px;
