@@ -1471,14 +1471,24 @@ function renderSummaryCards(filled, initial, year, allTime = false) {
 
   const totalIncome = filled.reduce((sum, e) => sum + getHouseholdMonthlyIncome(e.data), 0);
   const totalExpenses = filled.reduce((sum, e) => sum + getHouseholdMonthlyExpenses(e.data), 0);
+  const husbandIncome = filled.reduce((sum, e) => sum + (e.data.thu_nhap || 0), 0);
+  const wifeIncome = filled.reduce((sum, e) => sum + (e.data.vo_luong || 0), 0);
+  const husbandExpenses = filled.reduce((sum, e) => sum
+    + ['chi_rieng','bieu_bo_me','chi_tieu_khac'].reduce((monthSum, field) => monthSum + (e.data[field] || 0), 0), 0);
+  const wifeExpenses = filled.reduce((sum, e) => sum + (e.data.vo_chi_tieu || 0) + (e.data.vo_tien_nha || 0), 0);
   const investAllocated = filled.reduce((s, e) => {
     return s + ['dt_crypto','dt_chung_khoan','dt_vang','dt_bac','bds_tong','tiet_kiem','vo_tiet_kiem'].reduce((ss, f) => ss + (e.data[f] || 0), 0);
   }, 0);
-  const investFy = filled.reduce((s, e) => {
-    return s + ['dt_crypto','dt_chung_khoan','dt_vang','dt_bac','bds_tong'].reduce((ss, f) => ss + (e.data[f] || 0), 0);
-  }, 0);
+  const investmentTotals = filled.reduce((totals, e) => ({
+    realEstate: totals.realEstate + (e.data.bds_tong || 0),
+    preciousMetals: totals.preciousMetals + (e.data.dt_vang || 0) + (e.data.dt_bac || 0),
+    crypto: totals.crypto + (e.data.dt_crypto || 0),
+    stocks: totals.stocks + (e.data.dt_chung_khoan || 0),
+  }), { realEstate: 0, preciousMetals: 0, crypto: 0, stocks: 0 });
+  const investFy = Object.values(investmentTotals).reduce((sum, amount) => sum + amount, 0);
   const investRate = totalIncome > 0 ? (investAllocated / totalIncome * 100) : 0;
   const expenseRate = totalIncome > 0 ? (totalExpenses / totalIncome * 100) : 0;
+  const formatShare = (amount, total) => total > 0 ? `${(amount / total * 100).toFixed(1)}%` : '—';
 
   const totalAssets = src ? ASSET_FIELDS.reduce((s, f) => s + getAssetVal(src, f), 0) : 0;
   const initialAssets = initial ? ASSET_FIELDS.reduce((s, f) => s + getAssetVal(initial, f), 0) : 0;
@@ -1505,6 +1515,16 @@ function renderSummaryCards(filled, initial, year, allTime = false) {
     return { label: ASSET_LABELS[i], value, color: CHART_COLORS[i], pct: totalAssets > 0 ? (value / totalAssets * 100) : 0 };
   }).filter(a => a.value > 0);
 
+  const investmentBreakdown = [
+    { label: 'BĐS', amount: investmentTotals.realEstate },
+    { label: 'Vàng bạc', amount: investmentTotals.preciousMetals },
+    { label: 'Crypto', amount: investmentTotals.crypto },
+    { label: 'CK', amount: investmentTotals.stocks },
+  ].map((item, index) => ({ ...item, index }))
+    .sort((a, b) => b.amount - a.amount || a.index - b.index)
+    .map(({ label, amount }) => `${label} ${formatShare(amount, investFy)}`)
+    .join(' · ');
+
   let html = '';
 
   html += `<div class="summary-hero">
@@ -1525,11 +1545,11 @@ function renderSummaryCards(filled, initial, year, allTime = false) {
   html += `</div></div>`;
 
   const cards = [
-    { icon: '\uD83D\uDCB0', label: `Thu nh\u1eadp G\u0110 (${allTime ? 'to\u00e0n th\u1eddi gian' : 'n\u0103m'})`, value: fmtUnit(totalIncome), cls: '', sub: `Ch\u1ed3ng + V\u1ee3 \u00b7 ${filled.length} th\u00e1ng` },
+    { icon: '\uD83D\uDCB0', label: `Thu nh\u1eadp G\u0110 (${allTime ? 'to\u00e0n th\u1eddi gian' : 'n\u0103m'})`, value: fmtUnit(totalIncome), cls: '', sub: `Ch\u1ed3ng ${formatShare(husbandIncome, totalIncome)} \u00b7 V\u1ee3 ${formatShare(wifeIncome, totalIncome)}` },
     { icon: '\uD83D\uDED2', label: `Chi ti\u00eau G\u0110 (${allTime ? 'to\u00e0n th\u1eddi gian' : 'n\u0103m'})`, value: fmtUnit(totalExpenses), cls: '',
-      sub: 'Chi ti\u00eau Ch\u1ed3ng + V\u1ee3 + Bi\u1ebfu b\u1ed1 m\u1eb9' },
+      sub: `Ch\u1ed3ng ${formatShare(husbandExpenses, totalExpenses)} \u00b7 V\u1ee3 ${formatShare(wifeExpenses, totalExpenses)} \u00b7 ${formatShare(totalExpenses, totalIncome)} thu nh\u1eadp` },
     { icon: '\uD83D\uDCC8', label: `\u0110\u1ea7u T\u01b0 (${allTime ? 'to\u00e0n th\u1eddi gian' : 'n\u0103m'})`, value: fmtUnit(investFy), cls: '',
-      sub: `Crypto + CK + V\u00e0ng + B\u1ea1c + B\u0110S \u00b7 ${filled.length} th\u00e1ng` },
+      sub: investmentBreakdown },
     { icon: '\uD83C\uDFE6', label: 'Ti\u1ec1n m\u1eb7t & TK', value: fmtUnit(cashPosition), cls: '',
       sub: `${totalAssets > 0 ? (cashPosition / totalAssets * 100).toFixed(0) : 0}% t\u1ed5ng TS` },
     { icon: '\uD83D\uDCBC', label: 'T\u1ed5ng v\u1ed1n \u0111\u1ea7u t\u01b0', value: fmtUnit(totalCapitalDisplay), cls: '',
@@ -2481,10 +2501,12 @@ function renderAssetTable(entries, initial, year, allTime = false) {
   }
 
   assetGroupHeader('Tiền mặt & TK', CASH_FIELDS, 'row-asset-cash');
-  CASH_FIELDS.forEach(f => assetDetailRow(f, 'row-asset-cash-detail'));
-  assetNamedDetailRow('ts_tien_gui', 'TK Gửi KH Khác', 'row-asset-cash-detail');
-  assetNamedDetailRow('ts_phuong_1', 'TK Phường 1', 'row-asset-cash-detail');
-  assetNamedDetailRow('ts_phuong_2', 'TK Phường 2', 'row-asset-cash-detail');
+  assetDetailRow('ts_tien_mat', 'row-asset-cash-detail');
+  assetDetailRow('ts_du_phong', 'row-asset-cash-detail');
+  assetNamedDetailRow('ts_tk_khac', 'Tiền TK Khác', 'row-asset-cash-detail');
+  assetNamedDetailRow('ts_tien_gui', 'TK Gửi KH Khác', 'row-asset-cash-detail row-asset-cash-subdetail');
+  assetNamedDetailRow('ts_phuong_1', 'TK Phường 1', 'row-asset-cash-detail row-asset-cash-subdetail');
+  assetNamedDetailRow('ts_phuong_2', 'TK Phường 2', 'row-asset-cash-detail row-asset-cash-subdetail');
 
   assetGroupHeader('Tổng Tài Sản ĐT', INVEST_DT_FIELDS, 'row-asset-invest');
   INVEST_DT_FIELDS.forEach(f => assetDetailRow(f, 'row-asset-invest-detail'));

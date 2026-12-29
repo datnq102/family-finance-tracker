@@ -621,6 +621,8 @@
   table.data-table.teal-header tr.row-asset-cash td:first-child { color: #16a34a; }
   table.data-table.teal-header tr.row-asset-cash-detail td:first-child { padding-left: 1.75rem; color: #1e293b !important; font-size: 0.88rem; font-weight: 400; }
   table.data-table.teal-header tr.row-asset-cash-detail td { background: #f7fdf9; color: #1e293b !important; }
+  table.data-table.teal-header tr.row-asset-cash-subdetail td:first-child { padding-left: 3rem; color: #475569 !important; font-size: 0.84rem; }
+  table.data-table.teal-header tr.row-asset-cash-detail.row-asset-cash-subdetail td { background: #ecfdf5; }
   table.data-table.teal-header tr.row-asset-invest td { background: #eff6ff; font-weight: 700; color: #2563eb; border-top: 1px solid var(--border); }
   table.data-table.teal-header tr.row-asset-invest td:first-child { color: #2563eb; }
   table.data-table.teal-header tr.row-asset-invest-detail td:first-child { padding-left: 1.75rem; color: #1e293b !important; font-size: 0.88rem; font-weight: 400; }
