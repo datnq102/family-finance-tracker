@@ -349,6 +349,19 @@
     font-size: 0.9rem;
     background: var(--white);
   }
+  .all-time-details {
+    margin: 1.5rem 0;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--white);
+  }
+  .all-time-details > summary {
+    color: var(--navy);
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .all-time-details[open] > summary { margin-bottom: 1rem; }
 
   .summary-cards {
     display: grid;

@@ -1327,12 +1327,16 @@ function initYearFilter() {
   const years = getYears();
   const prev = sel.value;
   sel.innerHTML = '';
+  const allOption = document.createElement('option');
+  allOption.value = 'all';
+  allOption.textContent = 'Toàn thời gian';
+  sel.appendChild(allOption);
   years.forEach(y => {
     const opt = document.createElement('option');
     opt.value = y; opt.textContent = `${y}–${y + 1}`;
     sel.appendChild(opt);
   });
-  sel.value = prev && years.includes(parseInt(prev)) ? prev : years[years.length - 1];
+  sel.value = prev === 'all' || years.includes(parseInt(prev)) ? prev : years[years.length - 1];
 }
 
 function getYearEntries(fiscalYear) {
@@ -1345,40 +1349,100 @@ function getYearEntries(fiscalYear) {
   return entries;
 }
 
+function getAllEntries() {
+  const data = getData();
+  const months = Object.keys(data)
+    .filter(key => /^\d{4}-(0[1-9]|1[0-2])$/.test(key))
+    .map(key => {
+      const [year, month] = key.split('-').map(Number);
+      return { year, month };
+    })
+    .sort((a, b) => a.year !== b.year ? a.year - b.year : a.month - b.month);
+  if (!months.length) return [];
+
+  const first = months[0];
+  const last = months[months.length - 1];
+  const entries = [];
+  let year = first.year;
+  let month = first.month;
+  while (year < last.year || (year === last.year && month <= last.month)) {
+    entries.push({ month, calYear: year, data: data[makeKey(month, year)] || null });
+    month++;
+    if (month > 12) { month = 1; year++; }
+  }
+  return entries;
+}
+
+function getDashboardMonthLabel(entry, allTime) {
+  return allTime ? `${MONTHS_SHORT[entry.month - 1]}/${entry.calYear}` : MONTHS_SHORT[entry.month - 1];
+}
+
+let dashboardAllTimeLayout = false;
+const allTimeTablePlaceholders = new Map();
+
+function setDashboardTableLayout(allTime) {
+  const details = document.getElementById('all-time-details');
+  const detailsContent = document.getElementById('all-time-details-content');
+  if (!allTime) {
+    allTimeTablePlaceholders.forEach((placeholder, section) => placeholder.replaceWith(section));
+    allTimeTablePlaceholders.clear();
+    details.open = false;
+    details.style.display = 'none';
+    dashboardAllTimeLayout = false;
+    return;
+  }
+
+  details.style.display = '';
+  if (!dashboardAllTimeLayout) details.open = false;
+  ['table-thuchi-chong', 'table-thuchi-vo', 'table-assets', 'table-capital', 'table-performance'].forEach(id => {
+    const section = document.getElementById(id).closest('.data-table-section');
+    if (allTimeTablePlaceholders.has(section)) return;
+    const placeholder = document.createComment('Dashboard table position');
+    section.parentNode.insertBefore(placeholder, section);
+    allTimeTablePlaceholders.set(section, placeholder);
+    detailsContent.appendChild(section);
+  });
+  dashboardAllTimeLayout = true;
+}
+
 function renderDashboard() {
   initYearFilter();
-  const year = parseInt(document.getElementById('dash-year').value);
-  const entries = getYearEntries(year);
+  const selection = document.getElementById('dash-year').value;
+  const allTime = selection === 'all';
+  const year = allTime ? null : parseInt(selection);
+  const entries = allTime ? getAllEntries() : getYearEntries(year);
+  setDashboardTableLayout(allTime);
   const data = getData();
   const initial = data.initial || null;
   enrichEntriesWithVdt(entries);
 
   const hasInitial = initial && Object.values(initial).some(v => v != null && v > 0);
   const hasMonthly = entries.some(e => e.data !== null);
-  const hasData = hasMonthly || (year === START_YEAR && hasInitial);
+  const hasData = hasMonthly || ((allTime || year === START_YEAR) && hasInitial);
 
+  document.querySelector('label[for="dash-year"]').textContent = allTime ? 'Khoảng thời gian:' : 'Năm TC:';
   document.getElementById('empty-msg').style.display = hasData ? 'none' : 'block';
   document.getElementById('dash-populated').style.display = hasData ? 'block' : 'none';
   if (!hasData) return;
 
   const filled = entries.filter(e => e.data);
 
-  renderSummaryCards(filled, initial, year);
+  renderSummaryCards(filled, initial, year, allTime);
   // renderBdsRoadmap(filled); // tạm ẩn Lộ Trình BĐS
-  renderStackedChart(entries, initial, year);
-  renderDonutChart(filled, initial, year);
-  renderPerfChart(entries, initial, year);
-  renderCryptoDonut(filled, initial, year);
-  renderStockDonut(filled, initial, year);
-  renderThuChiFamilyChart(entries);
-  renderThuChiChongTable(entries);
-  renderThuChiVoTable(entries);
-  renderAssetTable(entries, initial, year);
-  renderCapitalTable(entries, initial, year);
-  renderPerformanceTable(entries, initial, year);
+  renderStackedChart(entries, initial, year, allTime);
+  renderDonutChart(filled, initial, year, allTime);
+  renderPerfChart(entries, initial, year, allTime);
+  renderCryptoDonut(filled, initial, year, allTime);
+  renderStockDonut(filled, initial, year, allTime);
+  renderThuChiFamilyChart(entries, allTime);
+  renderThuChiChongTable(entries, allTime);
+  renderThuChiVoTable(entries, allTime);
+  renderAssetTable(entries, initial, year, allTime);
+  renderCapitalTable(entries, initial, year, allTime);
+  renderPerformanceTable(entries, initial, year, allTime);
 }
 
-function renderSummaryCards(filled, initial, year) {
+function renderSummaryCards(filled, initial, year, allTime = false) {
   if (!filled.length && !initial) return;
   const latest = filled.length ? filled[filled.length - 1].data : null;
   const src = latest || initial;
@@ -1442,10 +1506,10 @@ function renderSummaryCards(filled, initial, year) {
   html += `</div></div>`;
 
   const cards = [
-    { icon: '\uD83D\uDCB0', label: 'Thu nh\u1eadp G\u0110 (n\u0103m)', value: fmtUnit(totalIncome), cls: '', sub: `Ch\u1ed3ng + V\u1ee3 \u00b7 ${filled.length} th\u00e1ng` },
-    { icon: '\uD83D\uDED2', label: 'Chi ti\u00eau G\u0110 (n\u0103m)', value: fmtUnit(totalExpenses), cls: '',
+    { icon: '\uD83D\uDCB0', label: `Thu nh\u1eadp G\u0110 (${allTime ? 'to\u00e0n th\u1eddi gian' : 'n\u0103m'})`, value: fmtUnit(totalIncome), cls: '', sub: `Ch\u1ed3ng + V\u1ee3 \u00b7 ${filled.length} th\u00e1ng` },
+    { icon: '\uD83D\uDED2', label: `Chi ti\u00eau G\u0110 (${allTime ? 'to\u00e0n th\u1eddi gian' : 'n\u0103m'})`, value: fmtUnit(totalExpenses), cls: '',
       sub: 'Chi ti\u00eau Ch\u1ed3ng + V\u1ee3 + Bi\u1ebfu b\u1ed1 m\u1eb9' },
-    { icon: '\uD83D\uDCC8', label: '\u0110\u1ea7u T\u01b0 (n\u0103m)', value: fmtUnit(investFy), cls: '',
+    { icon: '\uD83D\uDCC8', label: `\u0110\u1ea7u T\u01b0 (${allTime ? 'to\u00e0n th\u1eddi gian' : 'n\u0103m'})`, value: fmtUnit(investFy), cls: '',
       sub: `Crypto + CK + V\u00e0ng + B\u1ea1c + B\u0110S \u00b7 ${filled.length} th\u00e1ng` },
     { icon: '\uD83C\uDFE6', label: 'Ti\u1ec1n m\u1eb7t & TK', value: fmtUnit(cashPosition), cls: '',
       sub: `${totalAssets > 0 ? (cashPosition / totalAssets * 100).toFixed(0) : 0}% t\u1ed5ng TS` },
@@ -1466,7 +1530,7 @@ function renderSummaryCards(filled, initial, year) {
   });
   html += `</div>`;
 
-  const insights = generateInsights(filled, initial, src, {
+  const insights = allTime ? [] : generateInsights(filled, initial, src, {
     totalAssets, initialAssets, totalCapital, totalInvested,
     cashPosition, investRate, expenseRate, netPnL, netPnLPct, totalIncome, totalExpenses
   });
@@ -1782,19 +1846,19 @@ function renderBdsTab() {
   document.getElementById('bds-tab-content').innerHTML = html;
 }
 
-function renderStackedChart(entries, initial, year) {
+function renderStackedChart(entries, initial, year, allTime = false) {
   const ctx = document.getElementById('chart-stacked').getContext('2d');
   if (chartStacked) chartStacked.destroy();
 
   const labels = [];
   const points = [];
 
-  if (year === START_YEAR) {
-    labels.push('Đầu FY');
+  if (allTime || year === START_YEAR) {
+    labels.push(allTime ? `Đầu kỳ T${START_MONTH}/${START_YEAR}` : 'Đầu FY');
     points.push(initial || null);
   }
   entries.forEach(e => {
-    labels.push(MONTHS_SHORT[e.month - 1]);
+    labels.push(getDashboardMonthLabel(e, allTime));
     points.push(e.data || null);
   });
 
@@ -1833,11 +1897,11 @@ function renderStackedChart(entries, initial, year) {
   });
 }
 
-function renderDonutChart(filled, initial, year) {
+function renderDonutChart(filled, initial, year, allTime = false) {
   const ctx = document.getElementById('chart-donut').getContext('2d');
   if (chartDonut) chartDonut.destroy();
 
-  const src = filled.length ? filled[filled.length - 1].data : (year === START_YEAR && initial ? initial : null);
+  const src = filled.length ? filled[filled.length - 1].data : ((allTime || year === START_YEAR) && initial ? initial : null);
   if (!src) return;
 
   const values = ASSET_FIELDS.map(f => getAssetVal(src, f));
@@ -1861,11 +1925,11 @@ function renderDonutChart(filled, initial, year) {
   });
 }
 
-function renderCryptoDonut(filled, initial, year) {
+function renderCryptoDonut(filled, initial, year, allTime = false) {
   const ctx = document.getElementById('chart-crypto-donut').getContext('2d');
   if (chartCryptoDonut) chartCryptoDonut.destroy();
 
-  const src = filled.length ? filled[filled.length - 1].data : (year === START_YEAR && initial ? initial : null);
+  const src = filled.length ? filled[filled.length - 1].data : ((allTime || year === START_YEAR) && initial ? initial : null);
   if (!src) return;
 
   const labels = ['BTC', 'ETH', 'USDT', 'Others'];
@@ -1893,11 +1957,11 @@ function renderCryptoDonut(filled, initial, year) {
   });
 }
 
-function renderStockDonut(filled, initial, year) {
+function renderStockDonut(filled, initial, year, allTime = false) {
   const ctx = document.getElementById('chart-stock-donut').getContext('2d');
   if (chartStockDonut) chartStockDonut.destroy();
 
-  const src = filled.length ? filled[filled.length - 1].data : (year === START_YEAR && initial ? initial : null);
+  const src = filled.length ? filled[filled.length - 1].data : ((allTime || year === START_YEAR) && initial ? initial : null);
   if (!src) return;
 
   const labels = ['VN100 / ETF', 'Chứng chỉ quỹ', 'Cổ Phiếu', 'Tiền mặt (CK)'];
@@ -1925,19 +1989,19 @@ function renderStockDonut(filled, initial, year) {
   });
 }
 
-function renderPerfChart(entries, initial, year) {
+function renderPerfChart(entries, initial, year, allTime = false) {
   const ctx = document.getElementById('chart-perf').getContext('2d');
   if (chartPerf) chartPerf.destroy();
 
   const labels = [];
   const points = [];
 
-  if (year === START_YEAR) {
-    labels.push('Đầu FY');
+  if (allTime || year === START_YEAR) {
+    labels.push(allTime ? `Đầu kỳ T${START_MONTH}/${START_YEAR}` : 'Đầu FY');
     points.push(initial || null);
   }
   entries.forEach(e => {
-    labels.push(MONTHS_SHORT[e.month - 1]);
+    labels.push(getDashboardMonthLabel(e, allTime));
     points.push(e.data || null);
   });
 
@@ -1959,7 +2023,7 @@ function renderPerfChart(entries, initial, year) {
       borderColor: perfColors[i],
       backgroundColor: perfColorsLight[i],
       borderWidth: 1.5, borderDash: [4, 3], fill: false, tension: 0.3,
-      pointRadius: 2, pointHoverRadius: 5, spanGaps: true,
+      pointRadius: 2, pointHoverRadius: 5, pointHitRadius: 10, spanGaps: true,
     };
   });
 
@@ -1974,7 +2038,7 @@ function renderPerfChart(entries, initial, year) {
     borderColor: '#1a365d',
     backgroundColor: 'rgba(26,54,93,0.08)',
     borderWidth: 3, fill: true, tension: 0.3,
-    pointRadius: 5, pointHoverRadius: 8, spanGaps: true,
+    pointRadius: 5, pointHoverRadius: 8, pointHitRadius: 10, spanGaps: true,
   });
 
   chartPerf = new Chart(ctx, {
@@ -1987,20 +2051,25 @@ function renderPerfChart(entries, initial, year) {
         tooltip: { callbacks: { label: c => {
           if (c.parsed.y == null) return c.dataset.label + ': —';
           const d = points[c.dataIndex];
-          let pnl = '';
-          if (d) {
-            const dsIdx = c.datasetIndex;
-            if (dsIdx < INVEST_DISPLAY_FIELDS.length) {
-              const val = d[INVEST_DISPLAY_FIELDS[dsIdx]] || 0;
-              const cap = d[CAPITAL_DISPLAY_FIELDS[dsIdx]] || 0;
-              pnl = ' (' + fmtUnit(val - cap) + ')';
-            } else {
-              const tv = INVEST_DISPLAY_FIELDS.reduce((s, f) => s + (d[f] || 0), 0);
-              const tc = CAPITAL_DISPLAY_FIELDS.reduce((s, f) => s + (d[f] || 0), 0);
-              pnl = ' (' + fmtUnit(tv - tc) + ')';
-            }
-          }
-          return c.dataset.label + ': ' + c.parsed.y.toFixed(1) + '%' + pnl;
+          if (!d) return c.dataset.label + ': —';
+          const dsIdx = c.datasetIndex;
+          const investmentFields = dsIdx < INVEST_DISPLAY_FIELDS.length
+            ? [INVEST_DISPLAY_FIELDS[dsIdx]]
+            : INVEST_DISPLAY_FIELDS;
+          const capitalFields = dsIdx < CAPITAL_DISPLAY_FIELDS.length
+            ? [CAPITAL_DISPLAY_FIELDS[dsIdx]]
+            : CAPITAL_DISPLAY_FIELDS;
+          const value = investmentFields.reduce((sum, field) => sum + (d[field] || 0), 0);
+          const capital = capitalFields.reduce((sum, field) => sum + (d[field] || 0), 0);
+          const pnl = value - capital;
+          const pnlAmount = `${pnl > 0 ? '+' : ''}${fmtUnit(pnl)}`;
+          const pnlPct = `${c.parsed.y > 0 ? '+' : ''}${c.parsed.y.toFixed(1)}%`;
+          return [
+            c.dataset.label,
+            `Vốn đầu tư: ${fmtUnit(capital)}`,
+            `Giá trị hiện tại: ${fmtUnit(value)}`,
+            `Lãi/lỗ: ${pnlAmount} (${pnlPct})`
+          ];
         } } }
       },
       scales: {
@@ -2011,12 +2080,12 @@ function renderPerfChart(entries, initial, year) {
   });
 }
 
-function renderThuChiFamilyChart(entries) {
+function renderThuChiFamilyChart(entries, allTime = false) {
   const ctx = document.getElementById('chart-thuchi-family').getContext('2d');
   if (chartThuChiFamily) chartThuChiFamily.destroy();
 
   const expenseFields = ['chi_rieng','bieu_bo_me','chi_gia_dinh','chi_tieu_khac'];
-  const labels = entries.map(e => MONTHS_SHORT[e.month - 1]);
+  const labels = entries.map(e => getDashboardMonthLabel(e, allTime));
   const thuNhap = entries.map(e => {
     if (!e.data) return null;
     return (e.data.thu_nhap || 0) + (e.data.vo_luong || 0);
@@ -2053,11 +2122,11 @@ function renderThuChiFamilyChart(entries) {
 }
 
 // ===== TABLE RENDERERS =====
-function renderThuChiChongTable(entries) {
+function renderThuChiChongTable(entries, allTime = false) {
   const expenseFields = ['chi_rieng','bieu_bo_me','chi_tieu_khac'];
   const investFields = ['dt_crypto','dt_chung_khoan','dt_vang','dt_bac','bds_tong','tiet_kiem'];
   let html = '<table class="data-table"><thead><tr><th>Hạng mục</th>';
-  entries.forEach(e => { html += `<th>${MONTHS_SHORT[e.month - 1]}</th>`; });
+  entries.forEach(e => { html += `<th>${getDashboardMonthLabel(e, allTime)}</th>`; });
   html += '<th>Tổng</th><th>TB/tháng</th></tr></thead><tbody>';
 
   const numFilled = entries.filter(e => e.data).length;
@@ -2132,13 +2201,13 @@ function renderThuChiChongTable(entries) {
   document.getElementById('table-thuchi-chong').innerHTML = html;
 }
 
-function renderThuChiVoTable(entries) {
+function renderThuChiVoTable(entries, allTime = false) {
   const numFilled = entries.filter(e => e.data).length;
   const incomeFields = ['vo_luong', 'chi_gia_dinh'];
   const savingsFields = ['vo_tiet_kiem', 'vo_tk_nhom_1', 'vo_tk_nhom_2'];
 
   let html = '<table class="data-table"><thead><tr><th>Hạng mục</th>';
-  entries.forEach(e => { html += `<th>${MONTHS_SHORT[e.month - 1]}</th>`; });
+  entries.forEach(e => { html += `<th>${getDashboardMonthLabel(e, allTime)}</th>`; });
   html += '<th>Tổng</th><th>TB/tháng</th></tr></thead><tbody>';
 
   function voRow(label, getVal, rowClass) {
@@ -2195,12 +2264,13 @@ function renderThuChiVoTable(entries) {
   document.getElementById('table-thuchi-vo').innerHTML = html;
 }
 
-function renderAssetTable(entries, initial, year) {
-  const showInit = year === START_YEAR && initial;
+function renderAssetTable(entries, initial, year, allTime = false) {
+  const showInit = (allTime || year === START_YEAR) && initial;
+  const initialLabel = allTime ? `Đầu kỳ T${START_MONTH}/${START_YEAR}` : 'Đầu FY';
 
   let html = '<table class="data-table teal-header"><thead><tr><th>Hạng mục</th>';
-  if (showInit) html += '<th>Đầu FY</th>';
-  entries.forEach(e => { html += `<th>${MONTHS_SHORT[e.month - 1]}</th>`; });
+  if (showInit) html += `<th>${initialLabel}</th>`;
+  entries.forEach(e => { html += `<th>${getDashboardMonthLabel(e, allTime)}</th>`; });
   html += '</tr></thead><tbody>';
 
   const CASH_FIELDS = ['ts_tien_mat','ts_du_phong','ts_tk_khac'];
@@ -2252,14 +2322,15 @@ function renderAssetTable(entries, initial, year) {
   document.getElementById('table-assets').innerHTML = html;
 }
 
-function renderCapitalTable(entries, initial, year) {
-  const showInit = year === START_YEAR && initial;
+function renderCapitalTable(entries, initial, year, allTime = false) {
+  const showInit = (allTime || year === START_YEAR) && initial;
+  const initialLabel = allTime ? `Đầu kỳ T${START_MONTH}/${START_YEAR}` : 'Đầu FY';
   const filled = entries.filter(e => e.data);
   const lastData = filled.length ? filled[filled.length - 1].data : (showInit ? initial : null);
 
   let html = '<table class="data-table golden-header"><thead><tr><th>Hạng mục</th>';
-  if (showInit) html += '<th>Đầu FY</th>';
-  entries.forEach(e => { html += `<th>${MONTHS_SHORT[e.month - 1]}</th>`; });
+  if (showInit) html += `<th>${initialLabel}</th>`;
+  entries.forEach(e => { html += `<th>${getDashboardMonthLabel(e, allTime)}</th>`; });
   html += '<th>Tổng</th></tr></thead><tbody>';
 
   CAPITAL_TABLE_FIELDS.forEach((f, fi) => {
@@ -2282,12 +2353,13 @@ function renderCapitalTable(entries, initial, year) {
   document.getElementById('table-capital').innerHTML = html;
 }
 
-function renderPerformanceTable(entries, initial, year) {
-  const showInit = year === START_YEAR && initial;
+function renderPerformanceTable(entries, initial, year, allTime = false) {
+  const showInit = (allTime || year === START_YEAR) && initial;
+  const initialLabel = allTime ? `Đầu kỳ T${START_MONTH}/${START_YEAR}` : 'Đầu FY';
 
   let html = '<table class="data-table"><thead><tr><th>Khoản ĐT</th>';
-  if (showInit) html += '<th>Đầu FY</th>';
-  entries.forEach(e => { html += `<th>${MONTHS_SHORT[e.month - 1]}</th>`; });
+  if (showInit) html += `<th>${initialLabel}</th>`;
+  entries.forEach(e => { html += `<th>${getDashboardMonthLabel(e, allTime)}</th>`; });
   html += '<th>Tổng L/L</th></tr></thead><tbody>';
 
   INVEST_DISPLAY_LABELS.forEach((label, li) => {
