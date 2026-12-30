@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isViewer() {
+      return signedIn() &&
+        request.auth.token.email in [
+          "chutrang190299@gmail.com"
+        ];
+    }
+
+    function isEditor() {
+      return signedIn() &&
+        request.auth.token.email in [
+          "datnq102@gmail.com"
+        ];
+    }
+
+    match /familyFinance/main {
+      allow read: if isViewer() || isEditor();
+      allow create, update: if isEditor();
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

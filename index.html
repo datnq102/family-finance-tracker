@@ -18,49 +18,22 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="firebase-auth-pending">
 
-<!-- Optional password gate for direct access to this file. Set DASHBOARD_PASSWORD below; leave empty to disable. -->
-<script>
-  window.DASHBOARD_PASSWORD = ''; // e.g. 'mySecret123' — leave '' for no gate
-</script>
-<div id="html-gate-overlay" class="dashboard-gate-overlay" role="dialog" aria-label="Enter password to access" style="display:none">
-  <div class="dashboard-gate-box">
-    <h2 class="dashboard-gate-title">Mật khẩu yêu cầu</h2>
-    <p class="dashboard-gate-desc">Nhập mật khẩu truy cập để xem trang này.</p>
-    <form id="html-gate-form" class="dashboard-gate-form">
-      <input type="password" id="html-gate-pass" name="pass" placeholder="Mật khẩu" autocomplete="current-password" required>
-      <button type="submit" class="dashboard-gate-btn">Xác nhận</button>
+<div id="firebase-auth-overlay" class="firebase-auth-overlay" role="dialog" aria-label="Sign in">
+  <div class="firebase-auth-box">
+    <h2>Sign in</h2>
+    <p>Sign in with an authorized Firebase account.</p>
+    <form id="firebase-auth-form">
+      <input type="email" id="firebase-email" placeholder="Email" autocomplete="username" required>
+      <input type="password" id="firebase-password" placeholder="Password" autocomplete="current-password" required>
+      <button type="submit" id="firebase-login-btn">Sign in</button>
     </form>
-    <p id="html-gate-error" class="dashboard-gate-error" aria-live="polite"></p>
+    <p id="firebase-auth-error" class="firebase-auth-error" aria-live="polite"></p>
   </div>
 </div>
 
-<script>
-(function() {
-  var overlay = document.getElementById('html-gate-overlay');
-  var form = document.getElementById('html-gate-form');
-  var input = document.getElementById('html-gate-pass');
-  var errEl = document.getElementById('html-gate-error');
-  var key = 'qualitylife_dashboard_html_unlocked';
-  var pass = (window.DASHBOARD_PASSWORD || '').trim();
-  if (!pass) { overlay.style.display = 'none'; return; }
-  if (sessionStorage.getItem(key)) { overlay.style.display = 'none'; return; }
-  overlay.style.display = 'flex';
-  form.addEventListener('submit', function(e) {
-    e.preventDefault();
-    errEl.textContent = '';
-    if ((input.value || '').trim() === pass) {
-      sessionStorage.setItem(key, '1');
-      overlay.style.display = 'none';
-    } else {
-      errEl.textContent = 'Mật khẩu không đúng.';
-      input.focus();
-    }
-  });
-})();
-</script>
-
+<div id="app-shell">
 <header class="site-header">
   <div class="header-inner">
     <div class="site-brand">
@@ -79,9 +52,14 @@
   <div class="file-bar-inner">
     <span id="file-status" class="file-status">
       <span class="file-dot connected"></span>
-      Dữ liệu tự động lưu trên trình duyệt
+      Firebase data · Saved automatically
     </span>
     <div class="file-actions">
+      <span id="firebase-role-status" class="firebase-role-status" style="display:none"></span>
+      <button class="btn-file" id="btn-firebase-signout" type="button" style="display:none">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.36 6.64a9 9 0 1 1-12.72 0"/></svg>
+        Sign out
+      </button>
       <button class="btn-file btn-file-save" id="btn-export" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         Export
@@ -579,9 +557,15 @@
 <div class="toast" id="toast"></div>
 
 <footer class="site-footer">
-  Family Finance Tracker &mdash; Dữ liệu lưu trên trình duyệt &middot; Xuất/Nhập file JSON để sao lưu &middot; Đơn vị: Triệu VNĐ
+  Family Finance Tracker &mdash; Dữ liệu lưu trên Firebase &middot; Xuất/Nhập file JSON để sao lưu &middot; Đơn vị: Triệu VNĐ
 </footer>
+</div>
 
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="firebase-store.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

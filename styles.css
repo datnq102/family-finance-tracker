@@ -41,6 +41,70 @@
     margin: 0;
   }
 
+  .firebase-auth-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+    background: #f1f5f9;
+  }
+  .firebase-auth-box {
+    width: min(420px, 100%);
+    padding: 2rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--white);
+    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.12);
+  }
+  .firebase-auth-box h2 { color: var(--navy); margin-bottom: 0.4rem; }
+  .firebase-auth-box p { color: var(--muted); margin-bottom: 1rem; }
+  #firebase-auth-form { display: grid; gap: 0.75rem; }
+  #firebase-auth-form input {
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.75rem 0.85rem;
+    font: inherit;
+  }
+  #firebase-auth-form button {
+    border: 0;
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+    background: var(--navy);
+    color: var(--white);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .firebase-auth-error { min-height: 1.25rem; color: var(--danger) !important; margin-top: 0.75rem; margin-bottom: 0 !important; }
+  .firebase-auth-pending #app-shell { display: none; }
+  .firebase-role-status {
+    align-items: center;
+    min-height: 38px;
+    padding: 0 0.75rem;
+    border-radius: 999px;
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+    font-size: 0.82rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .firebase-viewer [data-view="input"],
+  .firebase-viewer [data-view="snapshot"],
+  .firebase-viewer #btn-import,
+  .firebase-viewer #btn-save,
+  .firebase-viewer #btn-save-draft,
+  .firebase-viewer #btn-save-update,
+  .firebase-viewer #btn-delete,
+  .firebase-viewer #btn-update,
+  .firebase-viewer #btn-snap-edit {
+    display: none !important;
+  }
+
   .site-header {
     background: var(--white) !important;
     border-bottom: 1px solid var(--border);
@@ -114,22 +178,46 @@
   .file-dot.connected { background: var(--success); }
   .file-dot.disconnected { background: #cbd5e1; }
   .file-dot.pending { background: var(--golden); }
-  .file-actions { display: flex; gap: 0.5rem; }
+  .file-actions { display: flex; align-items: center; gap: 0.5rem; }
   .btn-file {
-    padding: 0.3rem 0.75rem;
+    height: 38px;
+    min-width: 112px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 0.9rem;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 8px;
     background: var(--white);
     font-family: inherit;
-    font-size: 0.78rem;
+    font-size: 0.84rem;
+    font-weight: 600;
+    line-height: 38px;
     color: var(--text);
     cursor: pointer;
-    transition: all 0.2s;
+    transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
   }
-  .btn-file:hover { background: var(--light-gray); }
-  .btn-file svg { width: 1em; height: 1em; vertical-align: -0.2em; margin-right: 0.35em; }
-  .btn-file-save { border-color: var(--teal); color: var(--teal); }
-  .btn-file-save:hover { background: var(--pale-teal); }
+  .btn-file:hover { background: var(--light-gray); border-color: #cbd5e1; }
+  .btn-file:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.16); }
+  .btn-file svg {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+    margin-right: 0.45em;
+  }
+  .btn-file-save { border-color: var(--border); color: var(--text); }
+  .btn-file-save:hover { background: var(--light-gray); border-color: #cbd5e1; }
+  #btn-import { border-color: var(--border); color: var(--text); }
+  #btn-import:hover { background: var(--light-gray); border-color: #cbd5e1; }
+  #btn-firebase-signout {
+    border-color: var(--navy);
+    background: var(--navy);
+    color: var(--white);
+  }
+  #btn-firebase-signout:hover {
+    border-color: #0f2948;
+    background: #0f2948;
+  }
   .btn-file-reconnect { border-color: var(--golden); color: #a16207; font-weight: 600; }
   .btn-file-reconnect:hover { background: #fefce8; }
 
@@ -768,6 +856,9 @@
 
   @media (max-width: 768px) {
     body { font-size: 15px; }
+    .file-bar-inner { align-items: center; }
+    .file-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+    .firebase-role-status { margin-right: auto; }
     .container { padding: 1rem; }
     .form-section { padding: 1rem 1.25rem; }
     .form-grid { grid-template-columns: 1fr 1fr; }
@@ -786,6 +877,46 @@
     .summary-cards { grid-template-columns: 1fr 1fr; }
     .nav-tab { padding: 0.4rem 0.75rem; font-size: 0.75rem; }
     .bds-timeline { grid-template-columns: 1fr; }
+    .file-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+    .firebase-role-status { grid-column: 1 / -1; width: max-content; margin: 0 0 0.1rem; }
+    .btn-file { min-width: 0; width: 100%; padding: 0 0.5rem; }
+    .firebase-role-status {
+      min-height: 32px;
+      height: 32px;
+      padding: 0 0.65rem;
+      font-size: 0.76rem;
+    }
+    .file-actions {
+      gap: 0.35rem;
+    }
+    .btn-file {
+      height: 34px;
+      min-width: 0;
+      width: 100%;
+      padding: 0 0.35rem;
+      border-radius: 7px;
+      font-size: 0.76rem;
+      line-height: 34px;
+      white-space: nowrap;
+    }
+    .btn-file svg {
+      width: 15px;
+      height: 15px;
+      flex-basis: 15px;
+      margin-right: 0.28em;
+    }
+    .btn-file-save {
+      border-color: var(--border);
+      color: var(--text);
+    }
+    .btn-file-save:hover {
+      background: var(--light-gray);
+      border-color: #cbd5e1;
+    }
+    #btn-import {
+      border-color: var(--border);
+      color: var(--text);
+    }
   }
 
   /* ===== BĐS TAB ===== */

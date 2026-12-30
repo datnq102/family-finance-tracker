@@ -1,7 +1,6 @@
 // ===== CONSTANTS =====
-const STORAGE_KEY = 'pft_data_v4';
-const DRAFT_STORAGE_KEY = 'pft_month_drafts_v4';
-const DRAFT_SESSION_LEGACY_KEY = 'pft_month_drafts_v4';
+let inMemoryData = {};
+let inMemoryDrafts = {};
 const DU_PHONG_TARGET = 180;
 const EMERGENCY_FUND_TARGET_MONTHS = 6;
 const DATA_VERSION = 8;
@@ -152,10 +151,14 @@ const pctLabelPlugin = {
 
 // ===== DATA LAYER =====
 function getData() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch { return {}; }
+  if (window.__FIREBASE_DATA && typeof window.__FIREBASE_DATA === 'object') {
+    return window.__FIREBASE_DATA;
+  }
+  return inMemoryData;
 }
 function setDataLocal(data) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  inMemoryData = data && typeof data === 'object' ? data : {};
+  window.__FIREBASE_DATA = inMemoryData;
 }
 function makeKey(month, year) {
   return `${year}-${String(month).padStart(2, '0')}`;
@@ -164,13 +167,17 @@ function makeKey(month, year) {
 async function persistData(data) {
   data._version = DATA_VERSION;
   setDataLocal(data);
+  if (window.FirebaseFinanceData && typeof window.FirebaseFinanceData.saveData === 'function'
+      && window.FirebaseFinanceData.isConfigured()) {
+    await window.FirebaseFinanceData.saveData(data);
+  }
   if (window.__WP_FINANCE && typeof window.__WP_FINANCE.save === 'function') {
     await window.__WP_FINANCE.save(data);
   }
 }
 
 // ===== DATA MIGRATION (v3 → v4) =====
-/** Apply v4 format to a parsed object (in-place). Used for localStorage v3 and for WP-seeded v3 data. */
+/** Apply v4 format to a parsed Firestore object (in-place). */
 function ensureV4Format(obj) {
   if (!obj || typeof obj !== 'object') return;
   if (obj._version >= 4) return;
@@ -195,23 +202,7 @@ function ensureV4Format(obj) {
 }
 
 function migrateFromV3() {
-  const oldKey = 'pft_data_v3';
-  const oldRaw = localStorage.getItem(oldKey);
-  if (oldRaw) {
-    try {
-      const old = JSON.parse(oldRaw);
-      if (old && typeof old === 'object') {
-        const existing = localStorage.getItem(STORAGE_KEY);
-        if (existing) {
-          try { if (JSON.parse(existing)._version >= 4) return; } catch {}
-        }
-        ensureV4Format(old);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(old));
-        return;
-      }
-    } catch (e) { console.warn('Migration v3→v4 failed:', e); }
-  }
-  // Data may come from WordPress (theme seeds sessionStorage with pft_data_v4). If it's v3 format, upgrade in place.
+  // Firebase is the source of truth. Legacy browser data is intentionally not imported.
   const data = getData();
   if (data && typeof data === 'object' && Object.keys(data).length > 0 && (!data._version || data._version < 4)) {
     ensureV4Format(data);
@@ -471,18 +462,18 @@ function handleImportFile(e) {
     try {
       const data = JSON.parse(ev.target.result);
       if (typeof data !== 'object' || data === null) throw new Error('Invalid');
+      setDataLocal(data);
       migrateVoHousingExpenseFields(data);
-      try {
-        await persistData(data);
-      } catch {
-        showToast('Không lưu được lên WordPress. Kiểm tra mạng và thử lại.', 'error');
-        return;
-      }
       migratePhuongSplit();
       migratePhuongBalance();
       try {
-        localStorage.removeItem(DRAFT_STORAGE_KEY);
-        sessionStorage.removeItem(DRAFT_SESSION_LEGACY_KEY);
+        await persistData(data);
+      } catch {
+        showToast('Không lưu được lên Firebase. Kiểm tra quyền, mạng và Firestore Rules.', 'error');
+        return;
+      }
+      try {
+        inMemoryDrafts = {};
       } catch (e) {}
       refreshAll();
       document.getElementById('file-status').innerHTML =
@@ -809,27 +800,11 @@ function cascadeUpdate(data, fromMonth, fromYear) {
 
 // ===== DRAFT & FORM PERSISTENCE =====
 function getMonthDrafts() {
-  try {
-    const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
-    const o = raw ? JSON.parse(raw) : {};
-    if (typeof o === 'object' && o !== null) return o;
-  } catch {}
-  try {
-    const oldRaw = sessionStorage.getItem(DRAFT_SESSION_LEGACY_KEY);
-    const old = oldRaw ? JSON.parse(oldRaw) : {};
-    if (typeof old === 'object' && old !== null) {
-      setMonthDrafts(old);
-      sessionStorage.removeItem(DRAFT_SESSION_LEGACY_KEY);
-      return old;
-    }
-  } catch {}
-  return {};
+  return inMemoryDrafts;
 }
 
 function setMonthDrafts(map) {
-  try {
-    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(map));
-  } catch {}
+  inMemoryDrafts = map && typeof map === 'object' ? map : {};
 }
 
 function clearMonthDraft(key) {
@@ -1062,7 +1037,7 @@ async function saveMonthData() {
   try {
     await persistData(data);
   } catch {
-    showToast('Không lưu được lên WordPress. Kiểm tra mạng và thử lại.', 'error');
+    showToast('Không lưu được lên Firebase. Kiểm tra quyền, mạng và Firestore Rules.', 'error');
     return;
   }
   clearMonthDraft(key);
@@ -1085,7 +1060,7 @@ async function deleteMonth() {
     await persistData(data);
   } catch {
     if (backup !== undefined) data[key] = backup;
-    showToast('Không xoá được trên WordPress. Kiểm tra mạng và thử lại.', 'error');
+    showToast('Không xoá được trên Firebase. Kiểm tra quyền, mạng và Firestore Rules.', 'error');
     return;
   }
   updateMonthOptions();
@@ -1294,7 +1269,7 @@ async function saveSnapshot() {
   try {
     await persistData(data);
   } catch {
-    showToast('Không lưu được lên WordPress. Kiểm tra mạng và thử lại.', 'error');
+    showToast('Không lưu được lên Firebase. Kiểm tra quyền, mạng và Firestore Rules.', 'error');
     return;
   }
   showToast('Đã lưu số dư đầu kỳ', 'success');
@@ -1319,6 +1294,10 @@ function refreshAll() {
   loadFormForMonth();
   updateSnapMonthOptions();
   loadSnapshotForm();
+  renderDashboard();
+  if (document.querySelector('.nav-tab[data-view="bds"].active')) {
+    renderBdsTab();
+  }
 }
 
 // ===== DASHBOARD =====
@@ -2780,7 +2759,16 @@ function applySnapSelection() {
 }
 
 // ===== INIT =====
-clearTabSessionSelection();
-initMonthSelector();
-initSnapMonthSelector();
-loadFormForMonth();
+function initializeApp() {
+  clearTabSessionSelection();
+  initMonthSelector();
+  initSnapMonthSelector();
+  loadFormForMonth();
+  renderDashboard();
+}
+
+if (window.FirebaseFinanceData && window.FirebaseFinanceData.isConfigured()) {
+  window.FirebaseFinanceData.onReady(initializeApp);
+} else {
+  initializeApp();
+}
