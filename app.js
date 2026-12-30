@@ -1965,11 +1965,12 @@ function renderCryptoDonut(filled, initial, year, allTime = false) {
   const colors = ['#f7931a', '#627eea', '#26a17b', '#8b5cf6'];
   chartCryptoDonut = new Chart(ctx, {
     type: 'doughnut',
-    data: { labels, datasets: [{ data: values, backgroundColor: colors, borderWidth: 2, borderColor: '#fff' }] },
+    data: { labels, datasets: [{ data: values, backgroundColor: colors, borderWidth: 2, borderColor: '#fff', radius: '82%' }] },
     options: {
       responsive: true, maintainAspectRatio: false, cutout: '55%',
+      layout: { padding: { top: 4, right: 8, bottom: 4, left: 8 } },
       plugins: {
-        legend: { position: 'bottom', labels: { boxWidth: 12, padding: 10, font: { size: 11, family: 'Inter' } } },
+        legend: { position: 'bottom', maxHeight: 38, labels: { boxWidth: 10, padding: 8, font: { size: 10, family: 'Inter' } } },
         tooltip: { callbacks: { label: c => { const pct = ((c.parsed / total) * 100).toFixed(1); return c.label + ': ' + fmtUnit(c.parsed) + ' (' + pct + '%)'; } } }
       }
     },
@@ -1997,11 +1998,12 @@ function renderStockDonut(filled, initial, year, allTime = false) {
   const colors = ['#1a365d', '#0d9488', '#eab308', '#6b7280'];
   chartStockDonut = new Chart(ctx, {
     type: 'doughnut',
-    data: { labels, datasets: [{ data: values, backgroundColor: colors, borderWidth: 2, borderColor: '#fff' }] },
+    data: { labels, datasets: [{ data: values, backgroundColor: colors, borderWidth: 2, borderColor: '#fff', radius: '82%' }] },
     options: {
       responsive: true, maintainAspectRatio: false, cutout: '55%',
+      layout: { padding: { top: 4, right: 8, bottom: 4, left: 8 } },
       plugins: {
-        legend: { position: 'bottom', labels: { boxWidth: 12, padding: 10, font: { size: 11, family: 'Inter' } } },
+        legend: { position: 'bottom', maxHeight: 38, labels: { boxWidth: 10, padding: 8, font: { size: 10, family: 'Inter' } } },
         tooltip: { callbacks: { label: c => { const pct = ((c.parsed / total) * 100).toFixed(1); return c.label + ': ' + fmtUnit(c.parsed) + ' (' + pct + '%)'; } } }
       }
     },
