@@ -46,7 +46,12 @@ Dữ liệu JSON này sẽ được ghi vào document `familyFinance/main` trên
 
 Firebase web configuration is public by design, but keep the repository free of copied API keys and use GitHub Actions secrets.
 
-Create these repository secrets in GitHub under **Settings > Secrets and variables > Actions**:
+Create these secrets in the GitHub Environment named `github-pages`:
+
+1. Open **Settings > Environments**
+2. Open or create `github-pages`
+3. Under **Environment secrets**, choose **Add secret**
+4. Add:
 
 - `FIREBASE_API_KEY`
 - `FIREBASE_AUTH_DOMAIN`
