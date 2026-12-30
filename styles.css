@@ -210,13 +210,13 @@
   #btn-import { border-color: var(--border); color: var(--text); }
   #btn-import:hover { background: var(--light-gray); border-color: #cbd5e1; }
   #btn-firebase-signout {
-    border-color: var(--navy);
-    background: var(--navy);
-    color: var(--white);
+    border-color: var(--border);
+    background: var(--white);
+    color: var(--text);
   }
   #btn-firebase-signout:hover {
-    border-color: #0f2948;
-    background: #0f2948;
+    border-color: #cbd5e1;
+    background: var(--light-gray);
   }
   .btn-file-reconnect { border-color: var(--golden); color: #a16207; font-weight: 600; }
   .btn-file-reconnect:hover { background: #fefce8; }
@@ -877,33 +877,36 @@
     .summary-cards { grid-template-columns: 1fr 1fr; }
     .nav-tab { padding: 0.4rem 0.75rem; font-size: 0.75rem; }
     .bds-timeline { grid-template-columns: 1fr; }
-    .file-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
-    .firebase-role-status { grid-column: 1 / -1; width: max-content; margin: 0 0 0.1rem; }
-    .btn-file { min-width: 0; width: 100%; padding: 0 0.5rem; }
+    .file-actions {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      width: 100%;
+      gap: 0.3rem;
+    }
     .firebase-role-status {
       min-height: 32px;
       height: 32px;
-      padding: 0 0.65rem;
-      font-size: 0.76rem;
-    }
-    .file-actions {
-      gap: 0.35rem;
+      min-width: 0;
+      width: 100%;
+      justify-content: center;
+      padding: 0 0.25rem;
+      font-size: 0.68rem;
     }
     .btn-file {
       height: 34px;
       min-width: 0;
       width: 100%;
-      padding: 0 0.35rem;
+      padding: 0 0.2rem;
       border-radius: 7px;
-      font-size: 0.76rem;
+      font-size: 0.68rem;
       line-height: 34px;
       white-space: nowrap;
     }
     .btn-file svg {
-      width: 15px;
-      height: 15px;
-      flex-basis: 15px;
-      margin-right: 0.28em;
+      width: 13px;
+      height: 13px;
+      flex-basis: 13px;
+      margin-right: 0.18em;
     }
     .btn-file-save {
       border-color: var(--border);

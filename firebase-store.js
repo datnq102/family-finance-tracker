@@ -6,6 +6,7 @@
   let role = null;
   let db = null;
   let unsubscribe = null;
+  let readyNotified = false;
 
   function normalizeEmail(email) {
     return String(email || "").trim().toLowerCase();
@@ -64,21 +65,32 @@
         const data = snapshot.data().data;
         if (data && typeof data === "object") {
           window.__FIREBASE_DATA = data;
-          if (typeof refreshAll === "function") refreshAll();
+          if (typeof window.applyFirebaseData === "function") {
+            window.applyFirebaseData(data);
+          } else if (typeof refreshAll === "function") {
+            refreshAll();
+          }
         }
       }
     } catch (error) {
       showAuthError("Không tải được dữ liệu Firebase. Kiểm tra mạng và Firestore Rules.");
       console.error(error);
     }
-    notifyReady();
+    if (!readyNotified) {
+      readyNotified = true;
+      notifyReady();
+    }
 
     unsubscribe = ref.onSnapshot(function (snapshot) {
       if (!snapshot.exists) return;
       const data = snapshot.data().data;
       if (!data || typeof data !== "object") return;
       window.__FIREBASE_DATA = data;
-      if (typeof refreshAll === "function") refreshAll();
+      if (typeof window.applyFirebaseData === "function") {
+        window.applyFirebaseData(data);
+      } else if (typeof refreshAll === "function") {
+        refreshAll();
+      }
     }, function (error) {
       console.error("Firebase realtime update failed:", error);
       showAuthError("Không thể nhận cập nhật tự động từ Firebase.");

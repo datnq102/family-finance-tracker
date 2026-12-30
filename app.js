@@ -2772,3 +2772,15 @@ if (window.FirebaseFinanceData && window.FirebaseFinanceData.isConfigured()) {
 } else {
   initializeApp();
 }
+
+window.applyFirebaseData = function (data) {
+  if (!data || typeof data !== "object") return;
+  setDataLocal(data);
+  if (migrateVoHousingExpenseFields(data)) setDataLocal(data);
+  migrateBdsFields();
+  migrateMetalFields();
+  migratePhuongSplit();
+  migratePhuongBalance();
+  recascadeAllMonthlyAutoFields();
+  refreshAll();
+};
